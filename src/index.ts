@@ -8,10 +8,11 @@
  * weather in the windows (from the weather plugin).
  */
 import { join } from 'node:path';
-import { definePlugin, defineSource, defineWidget, t, type AnimationFrame, type AnimationPlan, type Box, type Localized, type Location } from '@kiosko/sdk';
+import { definePlugin, defineInterlude, defineSource, defineWidget, t, type AnimationFrame, type AnimationPlan, type Box, type Formatters, type Localized, type Location, type PluralForms, type Theme } from '@kiosko/sdk';
+import * as kit from '@loksly/lcd-canvas-kit';
 import type { Weather } from '@loksly/weather-astro';
 import { KNOWN_AGENTS, typeOf, type AgentSetting } from './agents.ts';
-import { artReady, decoReady, preloadArt, preloadDeco, STYLES, styleOfDay, useArtCanvas, type Style } from './art.ts';
+import { artReady, decoReady, preloadArt, preloadDeco, STYLES, styleOfDay, useArtCanvas, type Needs, type Style } from './art.ts';
 import { decorationsFor, picturesOf } from './deco.ts';
 import { DEFAULT_JUNIOR, DEFAULT_SENIOR, patternsOf } from './rank.ts';
 import { readBranches } from './branch.ts';
@@ -20,10 +21,11 @@ import { DEMO_BRANCHES, demoSessions, demoSky } from './demo.ts';
 import { POSE, doorQueue, layoutOffice, shownSessions, type Layout, type Place, type Pose } from './layout.ts';
 import { clockElevation, nightOf, sunElevation, warmthOf } from './light.ts';
 import { PEOPLE, PERSON_LABELS, type Staff } from './people.ts';
-import { hitRects, isWide, paintScene, type LabelMode, type Leaver, type Light, type Motion, type SceneInput } from './scene.ts';
+import { hitRects, isWide, needsOf, paintedWhole, paintScene, type LabelMode, type Leaver, type Light, type Motion, type SceneInput } from './scene.ts';
 import { keptOf, loadStaff, saveStaff } from './store.ts';
 import { filterProjects, sessionsOf, zombieMsOf, type SessionView } from './types.ts';
 import { VERSION } from './version.ts';
+import { visitMotion, visitPlan, VISIT_FPS } from './visit.ts';
 import { asSky, NO_WEATHER, skyOf, type Sky } from './weather.ts';
 
 const MIN = 60_000;
@@ -342,38 +344,81 @@ export function motionOf(a: AnimationFrame | undefined): Motion | undefined {
 
 type RenderLike = Parameters<NonNullable<(typeof office)['render']>>[1];
 
-function sceneInput(ctx: RenderLike): SceneInput {
-  const o = ctx.options as OfficeOptions;
-  const sessions = officeSessions(ctx.sources, o);
-  const zombieMs = zombieMsOf(ctx.sources);
-  const data = ctx.data as OfficeData | undefined;
-  const sky = o.showWeather ? asSky(ctx.sources[SKY]) : NO_WEATHER;
-  const style = styleFor(o, ctx.now);
-  const layout = layoutOffice(sessions, { now: ctx.now, zombieMs, agents: agentsOf(o), groupBy: o.groupBy, byProject: o.personByProject, staff: data?.staff ?? {}, interns: o.showInterns, ranks: ranksOf(o) });
-  const queue = doorQueue(sessions, { now: ctx.now, zombieMs, agents: agentsOf(o) });
+/** What a frame of the office is painted from: a widget's render context, or an interlude's. */
+interface FrameContext {
+  options: OfficeOptions;
+  sources: Record<string, unknown>;
+  data: OfficeData | undefined;
+  now: number;
+  location?: Location | undefined;
+  theme: Theme;
+  kit: typeof kit;
+  t: (text: Localized) => string;
+  plural: (n: number, forms: Record<string, PluralForms>) => string;
+  fmt: Formatters;
+  motion?: Motion | undefined;
+  view?: { id: string } | undefined;
+}
+
+/** The light and the weather a frame is painted with (also what pictures it needs). */
+function lookOfFrame(o: OfficeOptions, sources: Record<string, unknown>, now: number, location: Location | undefined): { style: Style; sky: Sky; light: Light; paintSky: boolean } {
+  const sky = o.showWeather ? asSky(sources[SKY]) : NO_WEATHER;
+  return { style: styleFor(o, now), sky, light: lightAt(now, o, sky, location), paintSky: o.showWeather || o.showDaylight };
+}
+
+export function frameInput(c: FrameContext): SceneInput {
+  const o = c.options;
+  const sessions = officeSessions(c.sources, o);
+  const zombieMs = zombieMsOf(c.sources);
+  const layout = layoutOffice(sessions, { now: c.now, zombieMs, agents: agentsOf(o), groupBy: o.groupBy, byProject: o.personByProject, staff: c.data?.staff ?? {}, interns: o.showInterns, ranks: ranksOf(o) });
+  const queue = doorQueue(sessions, { now: c.now, zombieMs, agents: agentsOf(o) });
+  const look = lookOfFrame(o, c.sources, c.now, c.location);
   return {
     layout,
     queue,
-    style,
-    light: lightAt(ctx.now, o, sky, ctx.location),
-    sky,
-    paintSky: o.showWeather || o.showDaylight,
+    style: look.style,
+    light: look.light,
+    sky: look.sky,
+    paintSky: look.paintSky,
     labels: o.labels as LabelMode,
     you: o.you,
     agents: agentsOf(o),
-    branches: data?.branches ?? {},
+    branches: c.data?.branches ?? {},
+    now: c.now,
+    theme: c.theme,
+    kit: c.kit,
+    t: c.t,
+    plural: c.plural,
+    fmt: c.fmt,
+    working: layout.actors.filter((a) => a.place === 'desk').length + layout.overflow.desk,
+    deskStuff: o.showDeskStuff,
+    seasons: decorationsFor(o.decorations, c.now),
+    ...(c.motion ? { motion: c.motion } : {}),
+    ...(c.view ? { view: c.view } : {}),
+  };
+}
+
+function sceneInput(ctx: RenderLike): SceneInput {
+  return frameInput({
+    options: ctx.options as OfficeOptions,
+    sources: ctx.sources,
+    data: ctx.data as OfficeData | undefined,
     now: ctx.now,
+    location: ctx.location,
     theme: ctx.theme,
     kit: ctx.kit,
     t: ctx.t,
     plural: ctx.plural,
     fmt: ctx.fmt,
-    working: layout.actors.filter((a) => a.place === 'desk').length + layout.overflow.desk,
-    deskStuff: o.showDeskStuff,
-    seasons: decorationsFor(o.decorations, ctx.now),
-    ...(motionOf(ctx.anim) ? { motion: motionOf(ctx.anim)! } : {}),
-    ...(isView(ctx.view) ? { view: ctx.view } : {}),
-  };
+    motion: motionOf(ctx.anim),
+    view: isView(ctx.view) ? ctx.view : undefined,
+  });
+}
+
+/** The pictures the office needs for a frame with these options, sources and data, at any size (the decorations' are apart). */
+function needsFor(o: OfficeOptions, sources: Record<string, unknown>, data: OfficeData | undefined, now: number, location: Location | undefined): Needs {
+  const look = lookOfFrame(o, sources, now, location);
+  return needsOf({ ...look, layout: layoutFor(sources, o, now, data?.staff) });
 }
 
 const isView = (v: unknown): v is { id: string } => !!v && typeof (v as { id?: unknown }).id === 'string';
@@ -453,19 +498,20 @@ export const office = defineWidget({
   // Light changes slowly, waits are counted in minutes; while its pictures are being decoded, again soon.
   redraw: ({ options, now }: { options: unknown; now: number }) => {
     const o = options as OfficeOptions;
-    const ready = artReady(styleFor(o, now)) && decoReady(picturesOf(decorationsFor(o.decorations, now)));
+    // Not before a frame lacked something (render starts decoding what it lacks).
+    const ready = paintedWhole() && decoReady(picturesOf(decorationsFor(o.decorations, now)));
     return ready ? 'minute' : { everyMs: 500 };
   },
   intervalMs: 30_000,
-  async fetch({ options, sources, now, dataDir, signal, canvas }): Promise<OfficeData> {
+  async fetch({ options, sources, now, dataDir, signal, canvas, location }): Promise<OfficeData> {
     const o = options as OfficeOptions;
-    // The editor's previews paint on this thread: the pictures ready for them.
-    await preloadArt(canvas, [styleFor(o, now)]);
-    await preloadDeco(canvas, picturesOf(decorationsFor(o.decorations, now)));
     const sessions = shownSessions(officeSessions(sources, o), agentsOf(o));
     const file = join(dataDir, 'staff.json');
     const stored = loadStaff(file);
     const staff = layoutFor(sources, o, now, keptOf(stored)).staff;
+    // The editor's previews paint on this thread: the pictures they need ready for them (only those).
+    await preloadArt(canvas, needsFor(o, sources, { staff, branches: {} }, now, location));
+    await preloadDeco(canvas, picturesOf(decorationsFor(o.decorations, now)));
     try {
       saveStaff(file, stored, staff, now);
     } catch {
@@ -521,12 +567,80 @@ export const office = defineWidget({
   render(g, ctx) {
     useCanvas(ctx.canvas);
     useArtCanvas(ctx.canvas);
-    paintScene(g, ctx.box, sceneInput(ctx));
+    const input = sceneInput(ctx);
+    // Starts decoding what is missing (painted as soon as it is there: see `redraw`), and lets go of what isn't needed.
+    artReady(needsOf(input));
+    paintScene(g, ctx.box, input);
   },
   demo: ({ now, locale }) => ({
     sources: { 'agents/sessions': { sessions: demoSessions(now, locale), zombieMs: 15 * MIN }, [SKY]: demoSky(now), 'office/types': { types: ['agy', 'claude', 'codex'] } },
     data: { staff: {}, branches: DEMO_BRANCHES },
   }),
+});
+
+// ---------- The visit: the office full screen now and then ----------
+
+const visitOptions = t.object({
+  ...officeOptions.props,
+  showEmpty: t.boolean({
+    label: { en: 'Also when nobody is in', es: 'También si no hay nadie', de: 'Auch wenn niemand da ist', 'zh-Hant': '沒人時也顯示', 'zh-Hans': '没人时也显示' },
+    help: {
+      en: 'Off: with no session in the office (none, or all of them hidden or filtered out), the visit doesn’t interrupt the screen.',
+      es: 'Apagado: sin ninguna sesión en la oficina (no hay, o todas están ocultas o filtradas), la visita no interrumpe la pantalla.',
+      de: 'Aus: Ohne Sitzung im Büro (keine, oder alle ausgeblendet oder herausgefiltert) unterbricht der Besuch den Bildschirm nicht.',
+      'zh-Hant': '關閉：辦公室裡沒有任何工作階段（沒有，或全部被隱藏或篩掉）時，不會打斷螢幕。',
+      'zh-Hans': '关闭：办公室里没有任何会话（没有，或全部被隐藏或筛掉）时，不会打断屏幕。',
+    },
+  }),
+});
+
+type VisitOptions = OfficeOptions & { showEmpty: boolean };
+
+/** Whether the office has anyone to show (the sessions it shows: filtered, not hidden). */
+function anyoneIn(sources: Record<string, unknown>, o: OfficeOptions): boolean {
+  return shownSessions(officeSessions(sources, o), agentsOf(o)).length > 0;
+}
+
+export const visit = defineInterlude({
+  id: 'visit',
+  name: { en: 'A visit to the office', es: 'Visita a la oficina', de: 'Besuch im Büro', 'zh-Hant': '到辦公室看看', 'zh-Hans': '到办公室看看' },
+  description: {
+    en: 'Now and then, the office full screen for a minute: your sessions at work at their desks, what needs you at your door, the weather in the windows. Set how often and for how long in the screen’s interludes (every 5 minutes for 1 minute, say).',
+    es: 'De vez en cuando, la oficina a pantalla completa durante un minuto: tus sesiones trabajando en su mesa, lo que te reclama en tu puerta, el tiempo en las ventanas. Cada cuánto y cuánto dura se elige en los interludios de la pantalla (cada 5 minutos durante 1 minuto, por ejemplo).',
+    de: 'Ab und zu das Büro im Vollbild für eine Minute: deine Sitzungen bei der Arbeit an ihren Tischen, was dich braucht, an deiner Tür, das Wetter in den Fenstern. Wie oft und wie lange, stellst du in den Zwischenspielen des Bildschirms ein (etwa alle 5 Minuten für 1 Minute).',
+    'zh-Hant': '每隔一段時間，辦公室全螢幕顯示一分鐘：你的工作階段在座位上工作，需要你的人在你門口，窗外是天氣。多久一次、持續多久，在螢幕的插播設定中選擇（例如每 5 分鐘播 1 分鐘）。',
+    'zh-Hans': '每隔一段时间，办公室全屏显示一分钟：你的会话在座位上工作，需要你的人在你门口，窗外是天气。多久一次、持续多久，在屏幕的插播设置中选择（例如每 5 分钟播 1 分钟）。',
+  },
+  icon: 'building-2',
+  options: visitOptions,
+  sources: ['agents/sessions', SKY],
+  fps: VISIT_FPS,
+  preview: { video: 'docs/visit.webm', poster: 'docs/visit.jpg' },
+  async prepare(ctx) {
+    const o = ctx.options as VisitOptions;
+    if (!o.showEmpty && !anyoneIn(ctx.sources, o)) return null;
+    useCanvas(ctx.canvas);
+    useArtCanvas(ctx.canvas);
+    // The same people as on the widget (its choices, read only); someone new, by its id as there.
+    const staff = keptOf(loadStaff(join(ctx.dataDir, 'staff.json')));
+    const shown = shownSessions(officeSessions(ctx.sources, o), agentsOf(o));
+    const branches = o.labels === 'branch' ? await readBranches(shown.map((s) => s.repo ?? s.cwd ?? ''), ctx.now) : {};
+    const input = frameInput({ options: o, sources: ctx.sources, data: { staff, branches }, now: ctx.now, location: ctx.location, theme: ctx.theme, kit, t: ctx.t, plural: ctx.plural, fmt: ctx.fmt });
+    await preloadArt(ctx.canvas, needsOf(input));
+    await preloadDeco(ctx.canvas, picturesOf(input.seasons));
+    const outside = input.style !== 'space' && input.paintSky;
+    const plan = visitPlan({ storm: outside && o.showLightning && input.sky.storm, seed: ctx.seed });
+    const box = { x: 0, y: 0, w: ctx.width, h: ctx.height };
+    return {
+      frames: plan.frames,
+      draw(g, i) {
+        // Only the clock moves on: the time at your door counts up.
+        paintScene(g, box, { ...input, now: input.now + Math.round((i * 1000) / VISIT_FPS), motion: visitMotion(plan, i) });
+      },
+    };
+  },
+  // Not with nobody in (unless asked). Someone at your door is no reason to stay away: the visit shows them there.
+  skip: ({ sources, options }) => !(options as VisitOptions).showEmpty && !anyoneIn(sources, options as VisitOptions),
 });
 
 // ---------- The plugin ----------
@@ -548,17 +662,23 @@ export default definePlugin({
   license: 'MIT',
   icon: 'building-2',
   permissions: { exec: ['git'], sources: ['agents/sessions', 'weather/current'] },
-  // Measured in a sandbox: run isolated, its process peaks near 220 MB (Node, the canvas and the
-  // decoded office); in Kiosko's process it adds the pictures (about 30 MB). Short animations
-  // every 12-32 s.
+  // Measured: `kiosko plugins check --resources` 29.6 MB settled (peak 34.7); in a sandbox of Kiosko
+  // 0.2.29, run isolated with real sessions on a 1920×462 bar and a 320×240, its process holds 172 MB
+  // (peak 187) against 147 MB (peak 162) of a plugin that paints a line of text: some 25 MB more. With
+  // the visit playing on both screens nonstop, 200 MB (peak 258: the frames Kiosko's process for the
+  // plugin makes and sends, which V8 collects late; a plugin playing a blank interlude peaks at 199).
+  // 0.1.0 held 188 MB (peak 198) with the widget only.
+  // The widget paints once a minute (short animations every 12-32 s where it isn't isolated); the
+  // visit, 6 frames a second while it plays.
   resources: {
+    memoryMb: 30,
     cpu: 'medium',
     note: {
-      en: 'Decoded pictures of one office (about 30 MB); short animations every 12–32 s.',
-      es: 'Las imágenes decodificadas de una oficina (unos 30 MB); animaciones cortas cada 12–32 s.',
-      de: 'Die dekodierten Bilder eines Büros (etwa 30 MB); kurze Animationen alle 12–32 s.',
-      'zh-Hant': '一間辦公室的解碼圖片（約 30 MB）；每 12–32 秒播放短動畫。',
-      'zh-Hans': '一间办公室的解码图片（约 30 MB）；每 12–32 秒播放短动画。',
+      en: 'Today’s office and the people in it, decoded (about 10 MB); the visit paints 6 frames a second while it plays.',
+      es: 'La oficina de hoy y las personas que hay en ella, decodificadas (unos 10 MB); la visita pinta 6 fotogramas por segundo mientras dura.',
+      de: 'Das heutige Büro und die Personen darin, dekodiert (etwa 10 MB); der Besuch malt 6 Bilder pro Sekunde, solange er läuft.',
+      'zh-Hant': '今天的辦公室和裡面的人物圖片（約 10 MB）；插播播放時每秒繪製 6 格。',
+      'zh-Hans': '今天的办公室和里面的人物图片（约 10 MB）；插播播放时每秒绘制 6 帧。',
     },
   },
   // Its sources read other sources (Kiosko 0.2.24 and later).
@@ -566,6 +686,7 @@ export default definePlugin({
   optional: ['weather/current'],
   sources: [skySource, typesSource],
   widgets: [office],
+  interludes: [visit],
   templates: [
     {
       id: 'office',

@@ -21,7 +21,9 @@
  * desks go to the ones at work, and what doesn't fit is a "+N".
  *
  * A session at its desk with subagents at work has interns by it: smaller
- * people (never its own), up to three, the rest a "+N".
+ * people (never its own), in front of its own desk and never past its ends,
+ * as many as fit there (three at a desk, fewer at the meeting table), the
+ * rest a "+N" on that desk.
  */
 import { lookOf, typeOf, type AgentSetting } from './agents.ts';
 import { MAX_INTERNS, subagentsOf } from './desk.ts';
@@ -140,11 +142,34 @@ export interface Intern {
   person: number;
 }
 
-/** Where interns stand, from their desk's seat: either side, then in front. */
-export const INTERN_AT = [-38, 38, 0] as const;
 /** Interns are smaller, and stand a little in front of the desks. */
 export const INTERN_SCALE = 0.62;
 export const INTERN_FLOOR = 14;
+/** How wide an intern is (a person holding a paper, at the interns' scale), and how far apart they stand. */
+export const INTERN_W = 40;
+const INTERN_STEP = 25;
+
+/**
+ * Each seat's own stretch of floor (office x, left to right): its desk (a
+ * desk runs from just behind its chair to just before the next chair), or
+ * its end of the meeting table. Its interns stay inside it, so none stands
+ * by the neighbour's desk.
+ */
+export const SEAT_SPAN: readonly (readonly [number, number])[] = SEATS.map((x, i): readonly [number, number] => (i < 5 ? [x - 43, SEATS[i + 1]! - 43] : i === 5 ? [x - 43, x + 62] : i === 6 ? [1150, 1232] : [1232, 1285]));
+
+/** Where a seat's interns stand (feet, centre), first to last: from the desk's far end towards its chair, as many as fit. */
+export function internSpots(slot: number): number[] {
+  const [lo, hi] = SEAT_SPAN[slot] ?? [SEATS[0]! - 43, SEATS[0]! + 62];
+  const out: number[] = [];
+  for (let x = hi - INTERN_W / 2; x >= lo + INTERN_W / 2 && out.length < MAX_INTERNS; x -= INTERN_STEP) out.push(x);
+  return out;
+}
+
+/** Where a seat's "+N" of interns that don't fit goes (office x): at its desk's far end. */
+export function internsMoreAt(slot: number): number {
+  const [, hi] = SEAT_SPAN[slot] ?? [0, SEATS[0]! + 62];
+  return hi - 8;
+}
 
 export interface Layout {
   actors: Actor[];
@@ -252,7 +277,8 @@ export function layoutOffice(sessions: readonly SessionView[], o: LayoutOptions)
       const n = subagentsOf(a.session);
       if (!n) continue;
       const taken = new Set([a.person]);
-      for (let k = 0; k < Math.min(n, MAX_INTERNS); k++) {
+      const spots = internSpots(a.slot);
+      for (let k = 0; k < Math.min(n, spots.length); k++) {
         const start = hashString(`${a.id}~${k}`) % PEOPLE.length;
         let person = start;
         for (let j = 0; j < PEOPLE.length; j++) {
@@ -263,9 +289,9 @@ export function layoutOffice(sessions: readonly SessionView[], o: LayoutOptions)
           }
         }
         taken.add(person);
-        interns.push({ id: `${a.id}~${k}`, owner: a.id, slot: k, x: a.x + INTERN_AT[k]!, home: a.x, person });
+        interns.push({ id: `${a.id}~${k}`, owner: a.id, slot: k, x: spots[k]!, home: a.x, person });
       }
-      if (n > MAX_INTERNS) internsMore[a.id] = n - MAX_INTERNS;
+      if (n > spots.length) internsMore[a.id] = n - spots.length;
     }
   }
 

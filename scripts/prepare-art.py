@@ -11,8 +11,10 @@ What it writes:
   assets/office-<style>-day.png, -night.png   1920×462 (the band y 302–1038),
                                               reduced with Lanczos, 256 colours
   assets/sky-<style>.png                      the sky mask, cut to where it is
-  assets/people.png                           every person and pose, at the
+  assets/people-00.png … people-15.png        each person's six poses, at the
                                               size they have on a 1920-wide bar
+                                              (one file each: only the people
+                                              in the office are decoded)
   assets/art.json                             where each of those is
 
   python3 -I scripts/prepare-art.py <art folder>
@@ -98,7 +100,12 @@ arr = np.asarray(atlas).copy()
 arr[..., 3] = np.where(arr[..., 3] >= 96, 255, 0)
 arr[arr[..., 3] == 0] = 0
 atlas = Image.fromarray(arr, 'RGBA')
-atlas.quantize(255, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE).save(os.path.join(OUT, 'people.png'), optimize=True)
+atlas = atlas.quantize(255, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+# One row per person, in a file of its own (the same palette): where each pose is, from its row's top.
+for person in range(16):
+    atlas.crop((0, person * ch, atlas.width, (person + 1) * ch)).save(os.path.join(OUT, f'people-{person:02d}.png'), optimize=True)
+    for r in meta['people'][str(person)]:
+        r['y'] -= person * ch
 meta['people'] = [meta['people'][str(p)] for p in range(16)]
 with open(os.path.join(OUT, 'art.json'), 'w') as f:
     json.dump(meta, f, indent=1)

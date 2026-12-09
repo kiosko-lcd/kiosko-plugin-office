@@ -12,13 +12,14 @@ export interface SessionView extends EnrichedSession {
   /** A calendar meeting travelling as a session: the office leaves it out. */
   startsAt?: number;
   endsAt?: number;
-  /** The branch, if a newer agents plugin ever gives it. */
+  /** The branch, if the agents plugin ever gives it (0.4.0 doesn't: the office asks git, see branch.ts). */
   branch?: string;
   /**
    * Subagents at work for it (a count, or their list), tokens spent and
-   * cost in US dollars, if a newer agents plugin gives them: the office
-   * shows them when they come (interns at its desk, papers and cups), and
-   * nothing when they don't. The agents plugin of Kiosko 0.2.29 doesn't.
+   * cost in US dollars: kiosko-plugin-agents gives them from 0.4.0 (with
+   * `model`), for the kinds of agent whose logs say so. The office shows
+   * them when they come (interns at its desk, papers and cups), and nothing
+   * when they don't.
    */
   subagents?: number | unknown[];
   /** The model it runs on (`claude-opus-5-5`, `gpt-5-codex`…), if the source says; it can change mid-session. */
