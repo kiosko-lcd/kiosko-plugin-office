@@ -6,7 +6,7 @@ import { preloadArt, preloadDeco, STYLES } from './art.ts';
 import { DECO_AT, decorationsFor, picturesOf, seasonsOf } from './deco.ts';
 import { cupStep, MAX_INTERNS, paperStep, subagentsOf } from './desk.ts';
 import { demoSessions } from './demo.ts';
-import { DOOR, INTERN_AT, layoutOffice, SEATS } from './layout.ts';
+import { DOOR, INTERN_W, internSpots, layoutOffice, SEAT_SPAN, SEATS } from './layout.ts';
 import { figuresOf, headOf, hitRects } from './scene.ts';
 import { DEFAULT_JUNIOR, DEFAULT_SENIOR, matches, patternsOf, rankOf } from './rank.ts';
 import { office, walkPlan } from './index.ts';
@@ -107,7 +107,7 @@ test('interns by the desk of a session with subagents: at most three, never its 
   const a = l.actors.find((x) => x.id === 'a')!;
   const mine = l.interns.filter((i) => i.owner === 'a');
   assert.equal(mine.length, MAX_INTERNS);
-  assert.deepEqual(mine.map((i) => i.x), INTERN_AT.map((d) => a.x + d));
+  assert.deepEqual(mine.map((i) => i.x), internSpots(a.slot));
   assert.equal(new Set([a.person, ...mine.map((i) => i.person)]).size, MAX_INTERNS + 1);
   assert.deepEqual(l.internsMore, { a: 2 });
   assert.equal(l.interns.filter((i) => i.owner === 'b').length, 0);
@@ -116,6 +116,29 @@ test('interns by the desk of a session with subagents: at most three, never its 
   // Off, or a session away from its desk: none.
   assert.equal(layoutOffice([sv('a', { subagents: 5 })], { now: NOW, zombieMs: ZOMBIE, interns: false }).interns.length, 0);
   assert.equal(layoutOffice([sv('a', { subagents: 2, state: 'permission' })], { now: NOW, zombieMs: ZOMBIE }).interns.length, 0);
+});
+
+test('interns stand by their own desk: inside its stretch of floor, never by the neighbour’s; what doesn’t fit is a +N there', () => {
+  for (let slot = 0; slot < SEATS.length; slot++) {
+    const [lo, hi] = SEAT_SPAN[slot]!;
+    assert.ok(lo < SEATS[slot]! && SEATS[slot]! < hi, `seat ${slot} inside its span`);
+    if (slot > 0) assert.ok(SEAT_SPAN[slot - 1]![1] <= lo, `spans ${slot - 1} and ${slot} don't overlap`);
+    const spots = internSpots(slot);
+    assert.ok(spots.length >= 1, `seat ${slot} has room for one`);
+    for (const x of spots) assert.ok(x - INTERN_W / 2 >= lo && x + INTERN_W / 2 <= hi, `seat ${slot}: ${x} inside ${lo}..${hi}`);
+    // Each nearer its own seat than any other seat.
+    for (const x of spots) for (let j = 0; j < SEATS.length; j++) if (j !== slot) assert.ok(Math.abs(x - SEATS[slot]!) < Math.abs(x - SEATS[j]!), `seat ${slot}: ${x} nearer seat ${j}`);
+  }
+  // Three at a desk, fewer at the meeting table: the rest a +N on that seat.
+  assert.equal(internSpots(0).length, MAX_INTERNS);
+  assert.ok(internSpots(7).length < MAX_INTERNS);
+  const eight = Array.from({ length: 8 }, (_, i) => sv(`s${i}`, { since: NOW - (10 - i) * MIN, subagents: 3 }));
+  const l = layoutOffice(eight, { now: NOW, zombieMs: ZOMBIE, groupBy: 'none' });
+  for (const a of l.actors) {
+    const mine = l.interns.filter((i) => i.owner === a.id);
+    assert.equal(mine.length, internSpots(a.slot).length);
+    assert.equal(l.internsMore[a.id] ?? 0, 3 - mine.length);
+  }
 });
 
 test('interns come out of their desk and, when their subagent finishes, go back to it and leave', () => {
