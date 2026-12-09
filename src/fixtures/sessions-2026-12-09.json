@@ -1,0 +1,49 @@
+{
+ "note": "agents/sessions records as the agents plugin read them on 2026-12-09, anonymised: ids, projects, folders and details replaced; states, events, providers and the times between them kept. now = 1796817600000 (2026-12-09T12:00:00Z).",
+ "now": 1796817600000,
+ "zombieMs": 900000,
+ "sessions": [
+  {
+   "schemaVersion": 1,
+   "session_id": "fixture-01",
+   "provider": "claude",
+   "state": "ready",
+   "detail": "",
+   "project": "alpha",
+   "cwd": "/home/dev/src/alpha",
+   "repo": "/home/dev/src/alpha",
+   "event": "SubagentStop",
+   "since": 1796814879453,
+   "updated": 1796814880474,
+   "started": 1796801690671
+  },
+  {
+   "schemaVersion": 1,
+   "session_id": "fixture-02",
+   "provider": "claude",
+   "state": "ready",
+   "detail": "",
+   "project": "bravo",
+   "cwd": "/home/dev/src/bravo",
+   "repo": "/home/dev/src/bravo",
+   "event": "Stop",
+   "since": 1796817292800,
+   "updated": 1796817292800,
+   "started": 1796817252421
+  },
+  {
+   "schemaVersion": 1,
+   "session_id": "fixture-03",
+   "provider": "claude",
+   "state": "active",
+   "detail": "",
+   "project": "charlie",
+   "cwd": "/home/dev/src/charlie",
+   "repo": "/home/dev/src/charlie",
+   "event": "PreToolUse",
+   "since": 1796817551310,
+   "updated": 1796817600000,
+   "started": 1796813456956
+  }
+ ]
+}
