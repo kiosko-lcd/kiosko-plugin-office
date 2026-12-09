@@ -9,18 +9,19 @@
  * the part by your door, with the queue as a list.
  *
  * What doesn't change from one frame to the next (the office in its light,
- * the sky and its clouds) is composed once and kept; a frame then paints
- * that, the rain or snow, the people and the labels.
+ * the sky and its clouds) is composed once per tile size, on a canvas of the
+ * tile's size that is painted over when the light or the weather change; a
+ * frame then paints that, the rain or snow, the people and the labels.
  */
 import type { Canvas, Formatters, Graphics, Image, Localized, PluralForms, Theme } from '@kiosko/sdk';
 import type * as Kit from '@loksly/lcd-canvas-kit';
 import { lookOf, type AgentSetting } from './agents.ts';
-import { ART, decoPicture, officePicture, peoplePicture, skyMask, type Rect, type Style } from './art.ts';
-import { DECO_AT, type Season } from './deco.ts';
+import { ART, decoPicture, officePicture, personPicture, skyMask, type Needs, type Rect, type Style } from './art.ts';
+import { DECO_AT, picturesOf, type Season } from './deco.ts';
 import { cupStep, paperStep } from './desk.ts';
 import { createCanvas } from './canvas.ts';
 import { hashString } from './hash.ts';
-import { claims, EXIT, FLOOR, INTERN_FLOOR, INTERN_SCALE, OVERFLOW_AT, PLATE, POSE, RACK, SEATS, SITTING, WORLD, placeLabels, type Activity, type Actor, type Layout, type Place, type Pose } from './layout.ts';
+import { claims, EXIT, internsMoreAt, FLOOR, INTERN_FLOOR, INTERN_SCALE, OVERFLOW_AT, PLATE, POSE, RACK, SEATS, SITTING, WORLD, placeLabels, type Activity, type Actor, type Layout, type Place, type Pose } from './layout.ts';
 import { mix, skyColors } from './light.ts';
 import type { SessionView } from './types.ts';
 import type { Sky } from './weather.ts';
@@ -170,45 +171,103 @@ interface Kept {
   key: string;
   canvas: Canvas;
 }
-const bases: Kept[] = [];
-const MAX_BASES = 3;
+/** The office composed at a tile's size, by size (`w×h`), the last used last. */
+const bases = new Map<string, Kept>();
+/** Sizes kept: a bar and a small screen, say (an interlude plays at its screen's size, the same as its page's). */
+const MAX_BASES = 2;
+/** Sizes whose last frame lacked a picture still being decoded (see `paintedWhole`). */
+const lacking = new Set<string>();
 
-function skyKey(input: SceneInput): string {
+/** The light's steps the office is composed at: 24 between day and night. */
+export const nightStep = (night: number) => Math.round(night * 24) / 24;
+
+function skyKey(input: Pick<SceneInput, 'paintSky' | 'style' | 'sky' | 'light'>): string {
   if (!input.paintSky || input.style === 'space') return 'picture';
   const k = input.sky;
   return `${Math.round(input.light.elevation)}|${k.kind}|${Math.round(k.clouds * 10)}|${Math.round(k.fog * 10)}`;
 }
 
-/** The office at the panel's scale, lit, with its sky: composed once per light, weather and size. */
-function baseFor(input: SceneInput, w: number, h: number): Canvas | null {
-  const night = Math.round(input.light.night * 24) / 24;
+/** What the composed office depends on: the office, the light's step, the warmth, the sky. */
+function baseKey(input: Pick<SceneInput, 'paintSky' | 'style' | 'sky' | 'light'>): string {
+  return `${input.style}|${nightStep(input.light.night)}|${Math.round(input.light.warmth * 12) / 12}|${skyKey(input)}`;
+}
+
+const sizeOf = (box: Pick<Box, 'w' | 'h'>) => `${Math.max(1, Math.round(box.w))}x${Math.max(1, Math.round(box.h))}`;
+
+/**
+ * The pictures a frame needs decoded: the office by day, by night or both
+ * (only while the light goes, at dawn and dusk, or in a dark storm), its
+ * sky's mask, the people in it. Kept while needed: decoding them again each
+ * time the light changes a step would cost little time but leave the
+ * process' memory more scattered than keeping them.
+ */
+export function needsOf(input: Pick<SceneInput, 'style' | 'light' | 'paintSky' | 'layout'> & { motion?: Motion | undefined }): Needs {
+  const night = nightStep(input.light.night);
+  const people = new Set<number>();
+  for (const a of input.layout.actors) people.add(a.person);
+  for (const i of input.layout.interns) people.add(i.person);
+  if (input.motion?.kind === 'walk') for (const g of input.motion.gone) people.add(g.person);
+  return { style: input.style, day: night < 1, night: night > 0, sky: input.paintSky && input.style !== 'space', people: [...people].sort((a, b) => a - b) };
+}
+
+/** Whether the last frame of every size had all its pictures (else it is painted again soon: see the widget's `redraw`). */
+export function paintedWhole(): boolean {
+  return lacking.size === 0;
+}
+
+/**
+ * The office lit, with its sky, as the tile shows it (the part of it in the
+ * tile, on a canvas of the tile's size): composed once per light, weather
+ * and size, on the same canvas each time for a size. While the pictures for
+ * a new light are being decoded, the one composed before (a step of light
+ * behind) stands in.
+ */
+function baseFor(input: SceneInput, box: Box, tr: Transform): { canvas: Canvas; stale: boolean } | null {
+  const w = Math.max(1, Math.round(box.w)), h = Math.max(1, Math.round(box.h));
+  const night = nightStep(input.light.night);
   const warmth = Math.round(input.light.warmth * 12) / 12;
-  const key = `${input.style}|${w}x${h}|${night}|${warmth}|${skyKey(input)}`;
-  const hit = bases.find((b) => b.key === key);
-  if (hit) return hit.canvas;
-  const day = officePicture(input.style, 'day');
-  const dark = officePicture(input.style, 'night');
-  if (!day || !dark) return null;
-  const c = createCanvas(w, h);
-  const g = c.getContext('2d');
+  const size = `${w}x${h}`;
+  const key = baseKey(input);
+  const kept = bases.get(size);
+  if (kept) {
+    bases.delete(size);
+    bases.set(size, kept);
+    if (kept.key === key) return { canvas: kept.canvas, stale: false };
+  }
+  const day = night < 1 ? officePicture(input.style, 'day') : null;
+  const dark = night > 0 ? officePicture(input.style, 'night') : null;
+  const mask = skyKey(input) !== 'picture' ? skyMask(input.style) : null;
+  if ((night < 1 && !day) || (night > 0 && !dark) || (skyKey(input) !== 'picture' && !mask)) return kept && kept.key.startsWith(`${input.style}|`) ? { canvas: kept.canvas, stale: true } : null;
+  let k = kept;
+  if (!k) {
+    k = { key: '', canvas: createCanvas(w, h) };
+    bases.set(size, k);
+    while (bases.size > MAX_BASES) bases.delete(bases.keys().next().value!);
+  }
+  const g = k.canvas.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalAlpha = 1;
+  g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, w, h);
+  const x = tr.ox - box.x, y = tr.oy - box.y;
+  const dw = Math.max(1, Math.round(WORLD.w * tr.s)), dh = Math.max(1, Math.round(WORLD.h * tr.s));
   g.imageSmoothingEnabled = true;
   g.imageSmoothingQuality = 'high';
-  if (night < 1) g.drawImage(day, 0, 0, w, h);
-  if (night > 0) {
+  if (day) g.drawImage(day, x, y, dw, dh);
+  if (dark) {
     g.globalAlpha = night;
-    g.drawImage(dark, 0, 0, w, h);
+    g.drawImage(dark, x, y, dw, dh);
     g.globalAlpha = 1;
   }
   if (warmth > 0) {
     g.globalCompositeOperation = 'overlay';
     g.fillStyle = `rgba(255,140,60,${(0.32 * warmth).toFixed(3)})`;
-    g.fillRect(0, 0, w, h);
+    g.fillRect(x, y, dw, dh);
     g.globalCompositeOperation = 'source-over';
   }
-  if (skyKey(input) !== 'picture') paintSky(g, input, w / WORLD.w);
-  bases.unshift({ key, canvas: c });
-  bases.length = Math.min(bases.length, MAX_BASES);
-  return c;
+  if (skyKey(input) !== 'picture') paintSky(g, input, tr.s, { x, y });
+  k.key = key;
+  return { canvas: k.canvas, stale: false };
 }
 
 /** The sky's box on the panel picture at scale `s`. */
@@ -217,33 +276,74 @@ function skyBox(style: Style, s: number): Rect {
   return { x: Math.floor(b.x * s), y: Math.floor(b.y * s), w: Math.max(1, Math.ceil(b.w * s)), h: Math.max(1, Math.ceil(b.h * s)) };
 }
 
-/** Paints `draw` (in the sky's box) only where the sky shows through the windows. */
-function throughWindows(g: Graphics, style: Style, s: number, at: { x: number; y: number }, draw: (sg: Graphics, b: Rect) => void): void {
-  const mask = skyMask(style);
-  if (!mask) return;
-  const b = skyBox(style, s);
-  const layer = scratch(b.w, b.h);
-  const sg = layer.getContext('2d');
-  sg.globalCompositeOperation = 'source-over';
-  sg.clearRect(0, 0, b.w, b.h);
-  draw(sg, b);
-  sg.globalCompositeOperation = 'destination-in';
-  sg.imageSmoothingEnabled = true;
-  sg.drawImage(mask, 0, 0, b.w, b.h);
-  sg.globalCompositeOperation = 'source-over';
-  g.drawImage(layer, at.x + b.x, at.y + b.y);
+/** The sky's shape in its mask, as rectangles (mask pixels), found once per office. */
+const windowsOf = new Map<Style, Rect[]>();
+
+/** Rows of the mask's sky pixels joined into rectangles (runs that go on unchanged from one row to the next). */
+export function maskRects(alphaAt: (x: number, y: number) => number, w: number, h: number): Rect[] {
+  const rects: Rect[] = [];
+  let open = new Map<string, Rect>();
+  for (let y = 0; y <= h; y++) {
+    const next = new Map<string, Rect>();
+    for (let x = 0; y < h && x < w; ) {
+      if (alphaAt(x, y) < 128) {
+        x++;
+        continue;
+      }
+      const x0 = x;
+      while (x < w && alphaAt(x, y) >= 128) x++;
+      const key = `${x0}:${x}`;
+      const r = open.get(key);
+      if (r) {
+        r.h++;
+        next.set(key, r);
+        open.delete(key);
+      } else next.set(key, { x: x0, y, w: x - x0, h: 1 });
+    }
+    rects.push(...open.values());
+    open = next;
+  }
+  return rects;
 }
 
-let scratchCanvas: Canvas | null = null;
-function scratch(w: number, h: number): Canvas {
-  if (!scratchCanvas || scratchCanvas.width < w || scratchCanvas.height < h) scratchCanvas = createCanvas(Math.max(w, scratchCanvas?.width ?? 0), Math.max(h, scratchCanvas?.height ?? 0));
-  return scratchCanvas;
+function windowRects(style: Style): Rect[] | null {
+  const hit = windowsOf.get(style);
+  if (hit) return hit;
+  const mask = skyMask(style);
+  if (!mask) return null;
+  const c = createCanvas(mask.width, mask.height);
+  const g = c.getContext('2d');
+  g.drawImage(mask, 0, 0);
+  const px = g.getImageData(0, 0, mask.width, mask.height).data;
+  const rects = maskRects((x, y) => px[(y * mask.width + x) * 4 + 3]!, mask.width, mask.height);
+  windowsOf.set(style, rects);
+  return rects;
+}
+
+/**
+ * Paints `draw` (in the sky's box, from its top left) only where the sky
+ * shows through the windows: clipped to them, straight on `g` (no layer of
+ * its own: a canvas painted on another each frame leaves copies behind).
+ */
+function throughWindows(g: Graphics, style: Style, s: number, at: { x: number; y: number }, draw: (sg: Graphics, b: Rect) => void): void {
+  const rects = windowRects(style);
+  if (!rects) return;
+  const sky = ART.offices[style].sky;
+  const b = skyBox(style, s);
+  const X = at.x + sky.x * s, Y = at.y + sky.y * s;
+  g.save();
+  g.beginPath();
+  for (const r of rects) g.rect(X + r.x * s, Y + r.y * s, r.w * s, r.h * s);
+  g.clip();
+  g.translate(at.x + b.x, at.y + b.y);
+  draw(g, b);
+  g.restore();
 }
 
 /** The sky: its colours by the sun, clouds by the weather, fog, a few stars on a clear night. */
-function paintSky(g: Graphics, input: SceneInput, s: number): void {
+function paintSky(g: Graphics, input: SceneInput, s: number, at: { x: number; y: number }): void {
   const { sky, light, style } = input;
-  throughWindows(g, style, s, { x: 0, y: 0 }, (sg, b) => {
+  throughWindows(g, style, s, at, (sg, b) => {
     const [top, bottom] = skyColors(light.elevation, sky.clouds);
     const grad = sg.createLinearGradient(0, 0, 0, b.h);
     grad.addColorStop(0, top);
@@ -464,21 +564,20 @@ export function figuresOf(layout: Layout, motion: Motion | undefined): Figure[] 
 }
 
 function paintPeople(g: Graphics, tr: Transform, figures: Figure[], motion: Motion | undefined): void {
-  const atlas = peoplePicture();
-  if (!atlas) return;
   g.imageSmoothingEnabled = tr.s !== 1;
   g.imageSmoothingQuality = 'high';
   const work = motion?.kind === 'work' || motion?.kind === 'storm' ? motion : null;
   for (const f of figures) {
     if (f.alpha <= 0) continue;
     const src = ART.people[f.person]?.[f.pose];
-    if (!src) continue;
+    const picture = personPicture(f.person);
+    if (!src || !picture) continue;
     // Typing: a pixel up and down, each at its own beat (never on the first or the last frame).
     let lift = f.lift;
     if (work && f.pose === POSE.typing && work.t > 0 && work.t < 1) lift += (work.i + (f.actor?.slot ?? 0)) % 2 ? 1 / tr.s : 0;
     const r = spriteRect(tr, f.person, f.pose, f.x, lift, f.intern);
     g.globalAlpha = f.alpha;
-    g.drawImage(atlas, src.x, src.y, src.w, src.h, r.x, r.y, r.w, r.h);
+    g.drawImage(picture, src.x, src.y, src.w, src.h, r.x, r.y, r.w, r.h);
   }
   g.globalAlpha = 1;
   g.imageSmoothingEnabled = true;
@@ -495,7 +594,7 @@ interface Head {
 const heads = new Map<string, Head | null>();
 
 /**
- * The head of a person in a pose, found once in the people's picture: the
+ * The head of a person in a pose, found once in that person's picture: the
  * top of the figure joined to the floor (the chair, the body), so the "…"
  * bubble of the thinking pose is left out.
  */
@@ -503,12 +602,12 @@ export function headOf(person: number, pose: number): Head | null {
   const key = `${person}:${pose}`;
   const hit = heads.get(key);
   if (hit !== undefined) return hit;
-  const atlas = peoplePicture();
+  const picture = personPicture(person);
   const r = ART.people[person]?.[pose];
-  if (!atlas || !r) return null;
+  if (!picture || !r) return null;
   const c = createCanvas(r.w, r.h);
   const g = c.getContext('2d');
-  g.drawImage(atlas, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+  g.drawImage(picture, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
   const px = g.getImageData(0, 0, r.w, r.h).data;
   const solid = (x: number, y: number) => px[(y * r.w + x) * 4 + 3]! > 128;
   const seen = new Uint8Array(r.w * r.h);
@@ -797,13 +896,16 @@ export function paintScene(g: Graphics, box: Box, input: SceneInput): void {
   g.fillRect(box.x, box.y, box.w, Math.ceil(box.h / 2));
   g.fillStyle = band[1];
   g.fillRect(box.x, box.y + Math.floor(box.h / 2), box.w, Math.ceil(box.h / 2));
-  const dw = Math.max(1, Math.round(WORLD.w * tr.s)), dh = Math.max(1, Math.round(WORLD.h * tr.s));
-  const base = baseFor(input, dw, dh);
+  const size = sizeOf(box);
+  const base = baseFor(input, box, tr);
   if (!base) {
+    lacking.add(size);
     g.restore();
     return;
   }
-  g.drawImage(base, tr.ox, tr.oy);
+  // Something still being decoded: this frame is painted again soon.
+  const whole = !base.stale && needsOf(input).people.every((p) => personPicture(p)) && picturesOf(input.seasons).every((d) => decoPicture(d));
+  g.drawImage(base.canvas, box.x, box.y);
   const m = input.motion;
   const t = m && m.kind !== 'walk' ? m.t : 0;
   paintFall(g, input, tr, t);
@@ -832,7 +934,7 @@ export function paintScene(g: Graphics, box: Box, input: SceneInput): void {
     // More subagents than interns by a desk.
     for (const a of input.layout.actors) {
       const n = input.layout.internsMore[a.id];
-      if (n) pill(g, input, `+${n}`, tr.ox + (a.x + 56) * tr.s, tr.oy + (FLOOR + 2) * tr.s, Math.max(9, Math.round(L * 0.75)), theme.colors.ink);
+      if (n) pill(g, input, `+${n}`, tr.ox + internsMoreAt(a.slot) * tr.s, tr.oy + (FLOOR + 2) * tr.s, Math.max(9, Math.round(L * 0.75)), theme.colors.ink);
     }
     for (const place of ['desk', 'door', 'coffee'] as const) {
       const n = input.layout.overflow[place];
@@ -842,6 +944,8 @@ export function paintScene(g: Graphics, box: Box, input: SceneInput): void {
   const chosen = input.view ? input.layout.actors.find((a) => a.id === input.view!.id) : undefined;
   if (chosen) paintCard(g, input, tr, box, chosen, spriteRect(tr, chosen.person, chosen.pose, chosen.x));
   g.restore();
+  if (whole) lacking.delete(size);
+  else lacking.add(size);
 }
 
 // ---------- Desks: papers for tokens, cups for cost ----------
@@ -940,8 +1044,14 @@ function paintDecorations(g: Graphics, input: SceneInput, tr: Transform): void {
   g.imageSmoothingEnabled = true;
 }
 
+/** The sizes the office is kept composed at now (tests). */
+export function keptSizes(): string[] {
+  return [...bases.keys()];
+}
+
 /** Forget what is kept (tests). */
 export function forgetKept(): void {
-  bases.length = 0;
+  bases.clear();
+  lacking.clear();
   drops.clear();
 }

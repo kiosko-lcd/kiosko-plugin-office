@@ -2,14 +2,17 @@
  * The office's pictures (assets/, made by scripts/prepare-art.py from the
  * generated art): an office for each day of the week, by day and by night,
  * the mask of the sky in its windows, and the sixteen people in their six
- * poses.
+ * poses, a file each.
  *
- * They are decoded in the background with the panel's canvas
- * (`ctx.canvas.loadImage`) the first time a frame asks for them: until they
- * are there the widget paints the office's dark bands only and asks to be
- * painted again in half a second (see `redraw`). Each thread that paints
- * keeps its own: one office (two pictures of 1920×462) and the people,
- * about 8 MB; another day's office replaces it.
+ * They are decoded with the panel's canvas (`ctx.canvas.loadImage`) the
+ * first time a frame asks for them: until they are there the widget paints
+ * the office's dark bands only and asks to be painted again in half a
+ * second (see `redraw`). Each thread or process that paints keeps its own,
+ * and only what it paints now (see `Needs`): today's office, by day or by
+ * night (both only while the light changes, at dawn and at dusk, or in a
+ * dark storm), its sky, and the people in it. What it stops needing is let
+ * go, so a quiet day holds one picture of 1920×462 (3.5 MB) and a few people
+ * (240 KB each).
  */
 import { readFileSync } from 'node:fs';
 import type { CanvasApi, Image } from '@kiosko/sdk';
@@ -30,7 +33,7 @@ export interface ArtMeta {
   width: number;
   height: number;
   offices: Record<Style, { band: [string, string]; sky: Rect }>;
-  /** `people[person][pose]`: where each sprite is in people.png. */
+  /** `people[person][pose]`: where each sprite is in that person's file (people-NN.png). */
   people: Rect[][];
 }
 
@@ -42,12 +45,27 @@ export function styleOfDay(now: number): Style {
   return STYLES[(d + 6) % 7]!;
 }
 
+/** What a frame needs decoded: one office, by day, by night or both, its sky mask, and these people. */
+export interface Needs {
+  style: Style;
+  day: boolean;
+  night: boolean;
+  sky: boolean;
+  people: readonly number[];
+}
+
+/** Everything of one or more offices (tests and scripts that paint several days and lights). */
+export const ALL_PEOPLE: readonly number[] = ART.people.map((_, i) => i);
+
 const cache = new Map<string, Image | null>();
 const pending = new Map<string, Promise<void>>();
-let current: Style | null = null;
 let api: Pick<CanvasApi, 'loadImage'> | null = null;
-/** Keep every office once loaded (tests and scripts that paint several days). */
+/** Keep every picture once decoded (tests and scripts that paint several days). */
 let keepAll = false;
+/** When each person's picture was last asked for (people not seen for a while are let go). */
+const lastUsed = new Map<number, number>();
+/** People not painted for this long are let go. */
+const PEOPLE_IDLE_MS = 30 * 60_000;
 
 /** The canvas the pictures are decoded with (the panel's, `ctx.canvas`). */
 export function useArtCanvas(a: Pick<CanvasApi, 'loadImage'>): void {
@@ -68,12 +86,17 @@ function load(name: string): Promise<void> {
     } catch {
       img = null;
     }
-    // Not if another day's office took its place meanwhile.
+    // Not if it was let go meanwhile.
     if (pending.get(name) === mine) cache.set(name, img);
   })();
   p = mine;
   pending.set(name, p);
   return p;
+}
+
+function drop(name: string): void {
+  cache.delete(name);
+  pending.delete(name);
 }
 
 /** A picture if it is decoded; else starts decoding it and gives null for now. */
@@ -84,50 +107,87 @@ function get(name: string): Image | null {
   return null;
 }
 
-/** Keeps the pictures of one office only: another day's drops the last one. */
-function use(style: Style): void {
-  if (current === style || keepAll) return;
-  for (const key of [...cache.keys()]) if (current && key.includes(`-${current}`)) cache.delete(key), pending.delete(key);
-  current = style;
+const dayName = (style: Style) => `office-${style}-day.png`;
+const nightName = (style: Style) => `office-${style}-night.png`;
+const skyName = (style: Style) => `sky-${style}.png`;
+const personName = (person: number) => `people-${String(person).padStart(2, '0')}.png`;
+
+/** The names of the pictures these needs ask for. */
+export function namesOf(n: Needs): string[] {
+  return [...(n.day ? [dayName(n.style)] : []), ...(n.night ? [nightName(n.style)] : []), ...(n.sky ? [skyName(n.style)] : []), ...n.people.map(personName)];
 }
 
-const names = (style: Style) => [`office-${style}-day.png`, `office-${style}-night.png`, `sky-${style}.png`, 'people.png'];
+/** Lets go of the offices' pictures these needs don't ask for, and of people not painted for a while. */
+function keepOnly(n: Needs, now = Date.now()): void {
+  for (const p of n.people) lastUsed.set(p, now);
+  if (keepAll) return;
+  const wanted = new Set(namesOf(n));
+  for (const key of [...cache.keys(), ...pending.keys()]) {
+    if (wanted.has(key) || key.startsWith('deco-')) continue;
+    if (key.startsWith('people-')) {
+      const person = Number(key.slice(7, 9));
+      if (now - (lastUsed.get(person) ?? 0) < PEOPLE_IDLE_MS) continue;
+      lastUsed.delete(person);
+    }
+    drop(key);
+  }
+}
 
-/** Whether a frame of this office can be painted now (and if not, starts decoding what it needs). */
-export function artReady(style: Style): boolean {
-  use(style);
+/** Whether a frame with these needs can be painted now (if not, starts decoding what is missing); lets go of the rest. */
+export function artReady(n: Needs): boolean {
+  keepOnly(n);
   let ok = true;
-  for (const n of names(style)) {
-    if (cache.get(n) === undefined) {
-      void load(n);
+  for (const name of namesOf(n)) {
+    if (cache.get(name) === undefined) {
+      void load(name);
       ok = false;
     }
   }
   return ok;
 }
 
-/** Decodes an office's pictures (or every office's) and waits for them: tests, scripts, `fetch`. */
-export async function preloadArt(a: Pick<CanvasApi, 'loadImage'>, styles: readonly Style[]): Promise<void> {
+/**
+ * Decodes what a frame needs and waits for it (`fetch`, an interlude's
+ * `prepare`); given offices, all of each and every person, kept for good
+ * (tests, scripts).
+ */
+export async function preloadArt(a: Pick<CanvasApi, 'loadImage'>, what: readonly Style[] | Needs): Promise<void> {
   api ??= a;
-  if (styles.length > 1) keepAll = true;
-  for (const style of styles) {
-    use(style);
-    await Promise.all(names(style).map(load));
+  if (Array.isArray(what)) {
+    keepAll = true;
+    for (const style of what as readonly Style[]) await Promise.all(namesOf({ style, day: true, night: true, sky: true, people: ALL_PEOPLE }).map(load));
+    return;
   }
+  const n = what as Needs;
+  keepOnly(n);
+  await Promise.all(namesOf(n).map(load));
 }
 
 export function officePicture(style: Style, when: 'day' | 'night'): Image | null {
-  use(style);
-  return get(`office-${style}-${when}.png`);
+  return get(when === 'day' ? dayName(style) : nightName(style));
 }
 
 export function skyMask(style: Style): Image | null {
-  use(style);
-  return get(`sky-${style}.png`);
+  return get(skyName(style));
 }
 
-export function peoplePicture(): Image | null {
-  return get('people.png');
+/** One person's six poses (`ART.people[person]` says where each is). */
+export function personPicture(person: number): Image | null {
+  if (person < 0 || person >= ART.people.length) return null;
+  return get(personName(person));
+}
+
+/** The pictures decoded now (tests: what is held). */
+export function heldPictures(): string[] {
+  return [...cache.entries()].filter(([, v]) => v).map(([k]) => k).sort();
+}
+
+/** Forgets every picture and goes back to keeping only what is needed (tests). */
+export function forgetPictures(): void {
+  cache.clear();
+  pending.clear();
+  lastUsed.clear();
+  keepAll = false;
 }
 
 /** The dated decorations' pictures (small, kept once decoded). */
