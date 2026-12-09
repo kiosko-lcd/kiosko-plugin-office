@@ -1,0 +1,328 @@
+/**
+ * Where everyone is, in the coordinates of the office picture (1920×462,
+ * the shape of a 1920×462 bar; the scene scales it to the tile).
+ *
+ * What a session does decides where its person is and how:
+ *
+ *   working        typing at their desk
+ *   thinking       at their desk, hand on chin, a "…" bubble (a prompt just
+ *                  in, the context being compacted: no tool running)
+ *   stuck          slumped over their desk (working, but silent for half
+ *                  the source's zombie time, or three failed commands in a row)
+ *   permission     at your door, a sheet of paper in hand
+ *   question       at your door, a hand up (a question for you)
+ *   waiting        at your door, a hand up (waiting for your input)
+ *   done, new      a coffee in the corner (finished its turn; just started)
+ *
+ * Your door is on the right (the glass office): the one waiting longest
+ * stands next to it, the rest queue behind. Everyone keeps a desk while the
+ * office has room for all, so a person going to your door leaves an empty
+ * chair and the others don't move; with more sessions than desks, the
+ * desks go to the ones at work, and what doesn't fit is a "+N".
+ *
+ * A session at its desk with subagents at work has interns by it: smaller
+ * people (never its own), up to three, the rest a "+N".
+ */
+import { lookOf, typeOf, type AgentSetting } from './agents.ts';
+import { MAX_INTERNS, subagentsOf } from './desk.ts';
+import { hashString } from './hash.ts';
+import { rankOf, type Rank } from './rank.ts';
+import { assignPeople, byArrival, PEOPLE, type Staff } from './people.ts';
+import type { SessionView } from './types.ts';
+
+export const WORLD = { w: 1920, h: 462 } as const;
+/** Where feet are. */
+export const FLOOR = 380;
+/** Six desks, then two seats at the meeting table. */
+export const SEATS = [533, 638, 741, 844, 948, 1051, 1198, 1262] as const;
+/** Your door first, the queue behind it. */
+export const DOOR = [1572, 1506, 1440, 1374, 1308] as const;
+/** The coffee corner, on the left. */
+export const COFFEE = [158, 212, 266] as const;
+/** The way out (and in): the door by the filing cabinets. */
+export const EXIT = 330;
+/** Where "+N" goes for each place. */
+export const OVERFLOW_AT = { desk: 1120, door: 1250, coffee: 300 } as const;
+/** Where the server rack's lights are. */
+export const RACK = { x: 1314, y: 204, w: 58, h: 62 } as const;
+/** Your name plate, on the glass office. */
+export const PLATE = { x: 1752, y: 120 } as const;
+
+export const POSE = { typing: 0, thinking: 1, paper: 2, hand: 3, coffee: 4, slumped: 5 } as const;
+export type Pose = (typeof POSE)[keyof typeof POSE];
+/** Poses that sit (the person brings their chair). */
+export const SITTING: ReadonlySet<number> = new Set([POSE.typing, POSE.thinking, POSE.slumped]);
+
+export type Activity = 'typing' | 'thinking' | 'stuck' | 'permission' | 'question' | 'waiting' | 'done' | 'new';
+export type Place = 'desk' | 'door' | 'coffee';
+
+const POSE_OF: Record<Activity, Pose> = {
+  typing: POSE.typing,
+  thinking: POSE.thinking,
+  stuck: POSE.slumped,
+  permission: POSE.paper,
+  question: POSE.hand,
+  waiting: POSE.hand,
+  done: POSE.coffee,
+  new: POSE.coffee,
+};
+
+export const PLACE_OF: Record<Activity, Place> = {
+  typing: 'desk',
+  thinking: 'desk',
+  stuck: 'desk',
+  permission: 'door',
+  question: 'door',
+  waiting: 'door',
+  done: 'coffee',
+  new: 'coffee',
+};
+
+/** Events in which a tool is running: anything else while working is thinking. */
+const TOOL_EVENTS = new Set(['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'BeforeTool', 'AfterTool']);
+/** A permission prompt that is really a question for you. */
+const QUESTION = /^(AskUserQuestion|ask_user|ask_followup_question|question)\b|elicitation/i;
+/** Three failed commands in a row: stuck, whatever the clock says. */
+export const STUCK_STREAK = 3;
+
+/** What a session is doing, as the office shows it. */
+export function activityOf(s: Pick<SessionView, 'state' | 'detail' | 'event' | 'updated' | 'failStreak'>, now: number, zombieMs: number): Activity {
+  switch (s.state) {
+    case 'permission':
+      return QUESTION.test(s.detail ?? '') ? 'question' : 'permission';
+    case 'waiting':
+      return 'waiting';
+    case 'ready':
+      return 'done';
+    case 'idle':
+      return 'new';
+    default: {
+      if (now - (s.updated ?? now) > zombieMs / 2 || (s.failStreak ?? 0) >= STUCK_STREAK) return 'stuck';
+      return TOOL_EVENTS.has(s.event ?? '') ? 'typing' : 'thinking';
+    }
+  }
+}
+
+/** Claims on you: they go to your door and their labels are amber. */
+export function claims(a: Activity): boolean {
+  return PLACE_OF[a] === 'door';
+}
+
+export interface Actor {
+  id: string;
+  session: SessionView;
+  type: string;
+  activity: Activity;
+  place: Place;
+  /** Its spot's index among its place's (seat, place in the queue, spot at the coffee). */
+  slot: number;
+  /** Feet, centre: x in the office picture. */
+  x: number;
+  pose: Pose;
+  /** Index in `PEOPLE`. */
+  person: number;
+  claim: boolean;
+  /** By its model: a halo (senior), a trainee's lanyard (junior), or nothing. */
+  rank: Rank;
+}
+
+/** A subagent: an intern by its session's desk. */
+export interface Intern {
+  /** `<session id>~<n>`. */
+  id: string;
+  owner: string;
+  /** Its place among its desk's interns. */
+  slot: number;
+  /** Feet, centre: x in the office picture. */
+  x: number;
+  /** Its session's desk (where it comes from and goes back to). */
+  home: number;
+  person: number;
+}
+
+/** Where interns stand, from their desk's seat: either side, then in front. */
+export const INTERN_AT = [-38, 38, 0] as const;
+/** Interns are smaller, and stand a little in front of the desks. */
+export const INTERN_SCALE = 0.62;
+export const INTERN_FLOOR = 14;
+
+export interface Layout {
+  actors: Actor[];
+  /** Subagents by their sessions' desks. */
+  interns: Intern[];
+  /** Subagents that don't fit by their desk, by session. */
+  internsMore: Record<string, number>;
+  /** Sessions that don't fit, by where they would be. */
+  overflow: Record<Place, number>;
+  /** Who sits for each session (see `assignPeople`). */
+  staff: Staff;
+}
+
+export interface LayoutOptions {
+  now: number;
+  zombieMs: number;
+  agents?: readonly AgentSetting[];
+  /** Side by side at the desks: same kind of agent, same project, or as they came. */
+  groupBy?: 'type' | 'project' | 'none';
+  /** The same project, the same person. */
+  byProject?: boolean;
+  /** Choices already made (the widget's data). */
+  staff?: Staff;
+  /** Interns for subagents (default on). */
+  interns?: boolean;
+  /** Ranks by model: the lists of patterns, or none (everyone normal). */
+  ranks?: { senior: readonly string[]; junior: readonly string[] } | null;
+}
+
+/** The sessions the office shows: not those of a kind of agent the user hid. */
+export function shownSessions(sessions: readonly SessionView[], agents: readonly AgentSetting[] = []): SessionView[] {
+  return sessions.filter((s) => !lookOf(s.provider, agents).hide);
+}
+
+/**
+ * The order of the desks: kinds of agent with an island of their own in
+ * blocks, the rest together; each block as `groupBy` says; blocks by who
+ * came first. Between blocks, an empty desk when there are desks to spare.
+ */
+export function seatOrder(sessions: readonly SessionView[], o: Pick<LayoutOptions, 'agents' | 'groupBy'>, seats = SEATS.length): (SessionView | null)[] {
+  const agents = o.agents ?? [];
+  const keyOf = (s: SessionView) => (o.groupBy === 'type' ? typeOf(s.provider) : o.groupBy === 'project' ? s.project : '');
+  const blocks = new Map<string, SessionView[]>();
+  for (const s of byArrival(sessions)) {
+    const look = lookOf(s.provider, agents);
+    const block = look.zone === 'island' ? `island:${look.type}` : 'mixed';
+    (blocks.get(block) ?? blocks.set(block, []).get(block)!).push(s);
+  }
+  const ordered = [...blocks.values()].map((list) => {
+    // Within a block, groups by key, each group where its first member came.
+    const first = new Map<string, number>();
+    list.forEach((s, i) => first.has(keyOf(s)) || first.set(keyOf(s), i));
+    return list.map((s, i) => ({ s, i })).sort((a, b) => first.get(keyOf(a.s))! - first.get(keyOf(b.s))! || a.i - b.i).map((x) => x.s);
+  });
+  let spare = Math.max(0, seats - sessions.length);
+  const out: (SessionView | null)[] = [];
+  ordered.forEach((block, i) => {
+    if (i > 0 && spare > 0) {
+      out.push(null);
+      spare--;
+    }
+    out.push(...block);
+  });
+  return out;
+}
+
+/** Where everyone is. */
+export function layoutOffice(sessions: readonly SessionView[], o: LayoutOptions): Layout {
+  const agents = o.agents ?? [];
+  const shown = shownSessions(sessions, agents);
+  const staff = assignPeople(shown, agents, { byProject: !!o.byProject, kept: o.staff ?? {} });
+  const activity = new Map(shown.map((s) => [s.session_id, activityOf(s, o.now, o.zombieMs)]));
+  const make = (s: SessionView, place: Place, slot: number, x: number): Actor => {
+    const a = activity.get(s.session_id)!;
+    return { id: s.session_id, session: s, type: typeOf(s.provider), activity: a, place, slot, x, pose: POSE_OF[a], person: staff[s.session_id] ?? 0, claim: claims(a), rank: o.ranks ? rankOf(s, o.ranks) : 'normal' };
+  };
+  const actors: Actor[] = [];
+  const overflow: Record<Place, number> = { desk: 0, door: 0, coffee: 0 };
+
+  // Desks: everyone keeps one while there is room for all; else the ones at work.
+  const atDesk = (s: SessionView) => PLACE_OF[activity.get(s.session_id)!] === 'desk';
+  const seated = shown.length <= SEATS.length ? shown : shown.filter(atDesk);
+  const order = seatOrder(seated, o);
+  order.slice(0, SEATS.length).forEach((s, i) => {
+    if (s && atDesk(s)) actors.push(make(s, 'desk', i, SEATS[i]!));
+  });
+  overflow.desk = order.slice(SEATS.length).filter((s) => s && atDesk(s)).length;
+
+  // Your door: the longest waiting first, next to it.
+  const queue = shown.filter((s) => PLACE_OF[activity.get(s.session_id)!] === 'door').sort((a, b) => a.since - b.since || (a.session_id < b.session_id ? -1 : 1));
+  queue.slice(0, DOOR.length).forEach((s, i) => actors.push(make(s, 'door', i, DOOR[i]!)));
+  overflow.door = Math.max(0, queue.length - DOOR.length);
+
+  // The coffee corner.
+  const coffee = shown.filter((s) => PLACE_OF[activity.get(s.session_id)!] === 'coffee').sort((a, b) => a.since - b.since || (a.session_id < b.session_id ? -1 : 1));
+  coffee.slice(0, COFFEE.length).forEach((s, i) => actors.push(make(s, 'coffee', i, COFFEE[i]!)));
+  overflow.coffee = Math.max(0, coffee.length - COFFEE.length);
+
+  // Interns: by the desks of the sessions at work with subagents.
+  const interns: Intern[] = [];
+  const internsMore: Record<string, number> = {};
+  if (o.interns !== false) {
+    for (const a of actors) {
+      if (a.place !== 'desk') continue;
+      const n = subagentsOf(a.session);
+      if (!n) continue;
+      const taken = new Set([a.person]);
+      for (let k = 0; k < Math.min(n, MAX_INTERNS); k++) {
+        const start = hashString(`${a.id}~${k}`) % PEOPLE.length;
+        let person = start;
+        for (let j = 0; j < PEOPLE.length; j++) {
+          const c = (start + j) % PEOPLE.length;
+          if (!taken.has(c)) {
+            person = c;
+            break;
+          }
+        }
+        taken.add(person);
+        interns.push({ id: `${a.id}~${k}`, owner: a.id, slot: k, x: a.x + INTERN_AT[k]!, home: a.x, person });
+      }
+      if (n > MAX_INTERNS) internsMore[a.id] = n - MAX_INTERNS;
+    }
+  }
+
+  return { actors, interns, internsMore, overflow, staff };
+}
+
+/** The queue at your door, longest waiting first (all of it, also what doesn't fit in the picture). */
+export function doorQueue(sessions: readonly SessionView[], o: LayoutOptions): { session: SessionView; activity: Activity }[] {
+  return shownSessions(sessions, o.agents ?? [])
+    .map((s) => ({ session: s, activity: activityOf(s, o.now, o.zombieMs) }))
+    .filter((x) => claims(x.activity))
+    .sort((a, b) => a.session.since - b.session.since || (a.session.session_id < b.session.session_id ? -1 : 1));
+}
+
+// ---------- Labels ----------
+
+export interface LabelWish {
+  id: string;
+  /** Centre over the head. */
+  x: number;
+  /** The lowest its bottom may be (just above the head). */
+  bottom: number;
+  w: number;
+  h: number;
+  /** Placed first: claims on you. */
+  priority: number;
+}
+
+export interface LabelRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+const overlaps = (a: LabelRect, b: LabelRect, gap: number) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
+
+/**
+ * Labels over heads that never cover each other: each tries just above
+ * its head, then a row higher, and so on, claims on you first; kept inside
+ * `minX`..`maxX` and below `minY`. One that fits nowhere is left out.
+ */
+export function placeLabels(wishes: readonly LabelWish[], o: { minX: number; maxX: number; minY: number; gap: number; rows: number }): Map<string, LabelRect> {
+  const placed = new Map<string, LabelRect>();
+  const order = [...wishes].sort((a, b) => b.priority - a.priority || a.x - b.x);
+  for (const w of order) {
+    const width = Math.min(w.w, o.maxX - o.minX);
+    const x = Math.max(o.minX, Math.min(o.maxX - width, w.x - width / 2));
+    for (let r = 0; r < o.rows; r++) {
+      const y = w.bottom - w.h - r * (w.h + o.gap);
+      if (y < o.minY) break;
+      const rect = { x, y, w: width, h: w.h };
+      if ([...placed.values()].every((p) => !overlaps(p, rect, o.gap))) {
+        placed.set(w.id, rect);
+        break;
+      }
+    }
+  }
+  return placed;
+}
