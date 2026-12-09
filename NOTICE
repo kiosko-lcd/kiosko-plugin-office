@@ -1,0 +1,31 @@
+kiosko-plugin-office
+Copyright (c) 2026 Loksly. MIT licence (see LICENSE).
+
+Pictures (assets/)
+  The seven offices (by day and by night), the masks of their windows, the
+  sixteen people in their six poses and the dated decorations (a Christmas
+  tree, a garland, Halloween pumpkins) were generated with AI: Google
+  Gemini's image model (Nano Banana 3), from prompts
+  written for this plugin, then cut, scaled and reduced to a palette by
+  scripts/prepare-art.py and scripts/prepare-deco.py. No other artwork was
+  used. The decorations' pictures and prompts are in scripts/deco/.
+  Everything else on screen (sky, clouds, rain, snow, fog, lightning,
+  confetti, papers and cups, labels) is drawn by the code.
+
+Weather
+  The weather in the windows comes from the Weather plugin
+  (kiosko-plugin-weather), which reads Open-Meteo.com: weather data by
+  Open-Meteo.com, under Creative Commons Attribution 4.0
+  (https://open-meteo.com/). This plugin asks Open-Meteo for nothing
+  itself. src/fixtures/open-meteo-madrid-2026-12-09.json is Open-Meteo's
+  answer for central Madrid recorded on 9 December 2026, for the tests.
+
+The sun
+  The sun's height is computed with NOAA's solar calculator equations
+  (Jean Meeus, "Astronomical Algorithms"), as kiosko-plugin-weather does.
+
+Test fixtures
+  src/fixtures/sessions-2026-12-09.json: records of the agents plugin's
+  `agents/sessions` source, recorded on 9 December 2026 and anonymised
+  (ids, projects, folders and details replaced; states, events, kinds of
+  agent and the times between them kept).

@@ -1,0 +1,121 @@
+/**
+ * The pictures of the README and the store (docs/), painted by Kiosko's own
+ * compositor with the sample office (made-up sessions) in Madrid: the bar of
+ * 1920×462 on a Wednesday morning, every office of the week, by night and at
+ * sunset, rain, snow, a storm's flash, and the small screens (320×240 and
+ * an ESP32's 172×320); interns, papers and cups, and ranks, up close; and the
+ * decorations of Christmas, Halloween and New Year's Eve (forced, as the
+ * `decorations` option can). The rest without decorations.
+ *
+ *   node --conditions=source scripts/screenshots.ts
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { Registry, composeWidget, normalize } from '@kiosko/core';
+import * as kit from '@loksly/lcd-canvas-kit';
+import { createBaseContext, themeById, type AnimationFrame } from '@kiosko/sdk';
+import { registerPanelFonts } from '@kiosko/sdk/testing';
+import plugin, { office } from '../src/index.ts';
+import { preloadArt, preloadDeco, STYLES } from '../src/art.ts';
+import { DEMO_BRANCHES, demoSessions } from '../src/demo.ts';
+import { skyOfCode } from '../src/weather.ts';
+
+await preloadArt({ loadImage }, [...STYLES]);
+await preloadDeco({ loadImage });
+registerPanelFonts();
+const registry = new Registry();
+registry.add(plugin);
+const MADRID = { latitude: 40.4168, longitude: -3.7038, name: 'Madrid' };
+const cfg = normalize({ locale: 'en', theme: 'midnight', location: MADRID });
+const theme = themeById('midnight');
+const out = new URL('../docs/', import.meta.url);
+mkdirSync(new URL('days/', out), { recursive: true });
+
+/** A Wednesday morning, and the same week's days. */
+const WEDNESDAY = Date.parse('2026-12-09T11:40:00');
+const DAY = 86_400_000;
+
+function sourcesAt(now: number, code = 2) {
+  return {
+    'agents/sessions': { sessions: demoSessions(now, 'en'), zombieMs: 15 * 60_000 },
+    'office/sky': { ...skyOfCode(code), latitude: MADRID.latitude, longitude: MADRID.longitude, fetched: now - 300_000 },
+    'office/types': { types: ['agy', 'claude', 'codex'] },
+  };
+}
+
+function shot(file: string, now: number, width: number, height: number, o: { code?: number; options?: Record<string, unknown>; scale?: number; crop?: { x: number; y: number; w: number; h: number } } = {}): void {
+  const options = { decorations: 'off', ...o.options };
+  const r = composeWidget({ cfg, registry, theme, type: 'office/office', width, height, now, sources: sourcesAt(now, o.code), data: { staff: {}, branches: DEMO_BRANCHES }, options });
+  let canvas = r.canvas;
+  if (o.crop) {
+    const c = createCanvas(o.crop.w * 2, o.crop.h * 2);
+    const g = c.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.drawImage(canvas, o.crop.x, o.crop.y, o.crop.w, o.crop.h, 0, 0, c.width, c.height);
+    canvas = c;
+  }
+  if (o.scale && o.scale !== 1) {
+    const c = createCanvas(Math.round(width * o.scale), Math.round(height * o.scale));
+    const g = c.getContext('2d');
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(canvas, 0, 0, c.width, c.height);
+    canvas = c;
+  }
+  writeFileSync(new URL(file, out), canvas.toBuffer('image/png'));
+  console.log(`docs/${file}`);
+}
+
+// The store's picture of the widget, and the small screens.
+shot('office.png', WEDNESDAY, 1920, 462);
+shot('door.png', WEDNESDAY, 320, 240);
+shot('door-esp32.png', WEDNESDAY, 172, 320);
+shot('labels-branch.png', WEDNESDAY, 1920, 462, { options: { labels: 'branch' }, scale: 2 / 3 });
+
+// Interns for subagents, papers for tokens and cups for cost, up close (twice the size).
+shot('interns.png', WEDNESDAY, 1920, 462, { crop: { x: 470, y: 200, w: 660, h: 205 } });
+
+// Ranks by model: a halo for a senior model, a trainee's lanyard for a junior one.
+shot('ranks.png', WEDNESDAY, 1920, 462, { crop: { x: 470, y: 150, w: 840, h: 255 } });
+
+// The decorations, forced.
+shot('deco-christmas.png', WEDNESDAY, 1920, 462, { options: { decorations: 'christmas' }, scale: 2 / 3 });
+shot('deco-halloween.png', Date.parse('2026-10-30T18:30:00'), 1920, 462, { options: { decorations: 'halloween' }, scale: 2 / 3 });
+shot('deco-newyear.png', Date.parse('2026-12-31T21:30:00'), 1920, 462, { code: 0, options: { decorations: 'newyear' }, scale: 2 / 3 });
+
+// Every office of the week, from Monday 7 December 2026.
+STYLES.forEach((style, i) => shot(`days/${i + 1}-${style}.png`, Date.parse('2026-12-07T11:40:00') + i * DAY, 1920, 462, { scale: 2 / 3 }));
+
+// By night, at sunset, and the weather.
+shot('night.png', Date.parse('2026-12-07T22:10:00'), 1920, 462, { code: 0, scale: 2 / 3 });
+shot('sunset.png', Date.parse('2026-12-11T18:05:00'), 1920, 462, { code: 1, scale: 2 / 3 });
+shot('rain.png', Date.parse('2026-12-08T10:30:00'), 1920, 462, { code: 63, scale: 2 / 3 });
+shot('snow.png', Date.parse('2026-12-12T16:30:00'), 1920, 462, { code: 73, scale: 2 / 3 });
+shot('fog.png', Date.parse('2026-12-10T09:20:00'), 1920, 462, { code: 45, scale: 2 / 3 });
+
+// A storm's flash: frame 2 of the lightning, painted as the runtime paints an animation's frame.
+{
+  const now = Date.parse('2026-12-07T19:40:00');
+  const c = createCanvas(1920, 462);
+  const g = c.getContext('2d');
+  const options = { office: 'weekday', labels: 'agent', groupBy: 'type', you: '', showDaylight: true, showWeather: true, showLightning: true, showInterns: true, showDeskStuff: true, showRanks: true, seniorModels: 'opus, fable, pro, ultra, max', juniorModels: 'haiku, mini, nano, lite, small, ollama, local, llama*, gemma*, phi*, *:*b', decorations: 'off', personByProject: false, projects: [], agents: [] };
+  const anim: AnimationFrame = { plan: { id: 'lightning', frames: 12, fps: 12, params: { kind: 'storm', seed: 7 } }, i: 2, t: 2 / 11 };
+  office.render(g, {
+    ...createBaseContext({ now, locale: 'en' }),
+    location: MADRID,
+    options: options as never,
+    data: { staff: {}, branches: DEMO_BRANCHES },
+    sources: sourcesAt(now, 95),
+    working: true,
+    box: { x: 0, y: 0, w: 1920, h: 462 },
+    theme,
+    fonts: theme.fonts,
+    kit,
+    canvas: { createCanvas, loadImage },
+    preview: false,
+    anim,
+  });
+  const small = createCanvas(1280, 308);
+  small.getContext('2d').drawImage(c, 0, 0, 1280, 308);
+  writeFileSync(new URL('storm.png', out), small.toBuffer('image/png'));
+  console.log('docs/storm.png');
+}
