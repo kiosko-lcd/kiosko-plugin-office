@@ -1,6 +1,6 @@
 {
   "name": "kiosko-plugin-office",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Your AI agent sessions as office workers in pixel art: each one types at its desk, thinks, takes a coffee or slumps when it is stuck, and what needs you walks to your office door and queues there, the longest waiting closest. Interns for subagents, a different office each day of the week, lit by the sun at your place, with the real weather in its windows and decorations by date.",
   "type": "module",
   "license": "MIT",
@@ -58,6 +58,8 @@
     "assets",
     "docs/office.png",
     "docs/door.png",
+    "docs/visit.webm",
+    "docs/visit.jpg",
     "kiosko-manifest.json",
     "README.md",
     "NOTICE",

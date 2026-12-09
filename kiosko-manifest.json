@@ -9,7 +9,7 @@
     "zh-Hant": "辦公室",
     "zh-Hans": "办公室"
   },
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": {
     "en": "Your AI agent sessions as office workers in pixel art: what needs you queues at your door. Seven offices, the sun and the weather of your place in the windows.",
     "es": "Tus sesiones de agentes IA como oficinistas en pixel art: lo que te reclama hace cola en tu puerta. Siete oficinas, con el sol y el tiempo de tu ciudad en las ventanas.",
@@ -1029,7 +1029,31 @@
       "options": null
     }
   ],
-  "interludes": [],
+  "interludes": [
+    {
+      "type": "office/visit",
+      "name": {
+        "en": "A visit to the office",
+        "es": "Visita a la oficina",
+        "de": "Besuch im Büro",
+        "zh-Hant": "到辦公室看看",
+        "zh-Hans": "到办公室看看"
+      },
+      "description": {
+        "en": "Now and then, the office full screen for a minute: your sessions at work at their desks, what needs you at your door, the weather in the windows. Set how often and for how long in the screen’s interludes (every 5 minutes for 1 minute, say).",
+        "es": "De vez en cuando, la oficina a pantalla completa durante un minuto: tus sesiones trabajando en su mesa, lo que te reclama en tu puerta, el tiempo en las ventanas. Cada cuánto y cuánto dura se elige en los interludios de la pantalla (cada 5 minutos durante 1 minuto, por ejemplo).",
+        "de": "Ab und zu das Büro im Vollbild für eine Minute: deine Sitzungen bei der Arbeit an ihren Tischen, was dich braucht, an deiner Tür, das Wetter in den Fenstern. Wie oft und wie lange, stellst du in den Zwischenspielen des Bildschirms ein (etwa alle 5 Minuten für 1 Minute).",
+        "zh-Hant": "每隔一段時間，辦公室全螢幕顯示一分鐘：你的工作階段在座位上工作，需要你的人在你門口，窗外是天氣。多久一次、持續多久，在螢幕的插播設定中選擇（例如每 5 分鐘播 1 分鐘）。",
+        "zh-Hans": "每隔一段时间，办公室全屏显示一分钟：你的会话在座位上工作，需要你的人在你门口，窗外是天气。多久一次、持续多久，在屏幕的插播设置中选择（例如每 5 分钟播 1 分钟）。"
+      },
+      "icon": "building-2",
+      "fps": 6,
+      "preview": {
+        "video": "docs/visit.webm",
+        "poster": "docs/visit.jpg"
+      }
+    }
+  ],
   "templates": [
     {
       "id": "office",
@@ -1055,13 +1079,14 @@
     "docs": "https://github.com/kiosko-lcd/kiosko-plugin-office#readme"
   },
   "resources": {
+    "memoryMb": 30,
     "cpu": "medium",
     "note": {
-      "en": "Decoded pictures of one office (about 30 MB); short animations every 12–32 s.",
-      "es": "Las imágenes decodificadas de una oficina (unos 30 MB); animaciones cortas cada 12–32 s.",
-      "de": "Die dekodierten Bilder eines Büros (etwa 30 MB); kurze Animationen alle 12–32 s.",
-      "zh-Hant": "一間辦公室的解碼圖片（約 30 MB）；每 12–32 秒播放短動畫。",
-      "zh-Hans": "一间办公室的解码图片（约 30 MB）；每 12–32 秒播放短动画。"
+      "en": "Today’s office and the people in it, decoded (about 10 MB); the visit paints 6 frames a second while it plays.",
+      "es": "La oficina de hoy y las personas que hay en ella, decodificadas (unos 10 MB); la visita pinta 6 fotogramas por segundo mientras dura.",
+      "de": "Das heutige Büro und die Personen darin, dekodiert (etwa 10 MB); der Besuch malt 6 Bilder pro Sekunde, solange er läuft.",
+      "zh-Hant": "今天的辦公室和裡面的人物圖片（約 10 MB）；插播播放時每秒繪製 6 格。",
+      "zh-Hans": "今天的办公室和里面的人物图片（约 10 MB）；插播播放时每秒绘制 6 帧。"
     }
   }
 }

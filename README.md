@@ -26,7 +26,7 @@ npm install --prefix ~/.config/kiosko/plugins kiosko-plugin-office
 
 - **Runs**: `git` (`git branch --show-current` in your sessions' folders, once a minute at most, and only when the labels show branches).
 - **Reads** the sources `agents/sessions` and `weather/current` (declared in `permissions.sources`). It asks nothing of the network itself.
-- **Writes** `staff.json` in its own data folder: which person sits for which session, so a session keeps its person across restarts (forgotten a day after the session ends).
+- **Writes** `staff.json` in its own data folder: which person sits for which session, so a session keeps its person across restarts (forgotten a day after the session ends). The visit only reads it.
 
 ## Widget
 
@@ -50,16 +50,17 @@ Every session is a person in an office seen from the side, the bar of 1920×462 
 - **Each day its office** (Monday modern, Tuesday Nordic, Wednesday loft, Thursday retro, Friday tropical, Saturday cabin, Sunday a space station), or always the same one.
 - **The light of the sun at your place**: the daytime picture blends into the night one (lamps on) as the sun goes down, with a warm tint around sunset.
 - **The weather in the windows**, only inside them (a mask per office) and never on the space station: clouds, rain, snow, fog, and storms with lightning: one flash per storm, its bright frames together, storms at least 12 s apart (WCAG 2.3.1: never three flashes in a second). A dark storm by day turns some lamps on.
-- **Cheap**: the office in its light and its sky is composed once and kept (a frame then costs 1–7 ms); between changes the tile redraws once a minute. Now and then a short loop plays (people typing bob a pixel, rain or snow falls, the server rack blinks), and storms flash.
+- **Cheap**: the office in its light and its sky is composed once per tile size and kept (a frame then costs 1–7 ms); between changes the tile redraws once a minute. Now and then a short loop plays (people typing bob a pixel, rain or snow falls, the server rack blinks), and storms flash.
+- **Light on memory**: only what it paints now is decoded: today's office by day or by night (both only at dawn and dusk, or in a dark storm), its sky's mask, and the people in it (a picture each, about 240 KB); another day's office replaces it. Rain, snow and lightning are clipped to the windows, painted straight on the frame.
 - **Taps** (touch screens): a tap on someone shows their session's card (project, agent, state and for how long, branch, when it started, what it is doing or asking); again, or elsewhere, hides it. The card goes after 20 s.
 - **Small screens** (a 320×240, an ESP32's 172×320, anything narrow): the part by your door, with the queue as a list, longest waiting first. Each tap shows the next one's card, then the list again.
-- **Interns for subagents**: a session at its desk with subagents at work has smaller people by it (never its own person, up to three, then "+N"); when a subagent finishes, its intern goes back to the desk and is gone.
+- **Interns for subagents**: a session at its desk with subagents at work has smaller people in front of its own desk, never past its ends, so none stands by a neighbour's (never its own person; three at a desk, fewer at the meeting table; the rest a "+N" on that desk); when a subagent finishes, its intern goes back to the desk and is gone.
 - **Papers and cups**: a stack of papers on the desk that grows with the tokens the session spent (steps at 1, 100 k, 500 k, 2 M and 10 M tokens) and empty cups for what it cost (at 1 cent, 1, 5 and 20 US dollars). No text, a few pixels.
 - **Decorations by date** over any office: Christmas (a tree in your office, a garland over the desks; 1 December to 6 January), Halloween (pumpkins; 25 October to 1 November), New Year's Eve (confetti and streamers, with the Christmas ones; 31 December and 1 January). On the floor of your office, clear of the desks, the queue and the labels.
 - **Ranks by model**: a session on a big model (Opus, Fable, a "pro"…) wears a discreet gold halo (senior); one on a small or local model (Haiku, a "mini" or "nano", Ollama, a `qwen2.5-coder:7b`…) a trainee's green lanyard (junior); the rest (Sonnet, Flash… and a model no list names, or none), nothing. Never by size: small people are the interns. If the model changes mid-session, so does the badge. The card says the model. The lists of patterns are options.
 - Labels and the card use the theme's colours; each kind of agent has a colour of its own for its badge.
 
-Interns, papers, cups and ranks need the sessions to say how many subagents, how many tokens, what cost and which model: the fields `subagents` (a count, or a list), `tokens`, `cost` (US dollars) and `model` of a session record, all optional. **The agents plugin of Kiosko 0.2.29 gives none of them** (`model` is on its way), so today they don't show; they will as soon as it (or any source with those fields) does, and never for a kind of agent that doesn't say. The sample office shows them.
+Interns, papers, cups and ranks need the sessions to say how many subagents, how many tokens, what cost and which model: the fields `subagents` (a count, or a list), `tokens`, `cost` (US dollars) and `model` of a session record, all optional. [kiosko-plugin-agents](../kiosko-plugin-agents) gives them from 0.4.0, for the kinds of agent whose logs say so; never for one that doesn't, and then they don't show. The branch it doesn't give: with labels by branch, the office asks git.
 
 ![Interns, papers and cups](docs/interns.png)
 
@@ -101,6 +102,25 @@ A session keeps its person while it lives, and across restarts.
 
 All options and texts are in English, Spanish, German and Chinese (Traditional and Simplified). In Simplified Chinese the sample office uses agents offered in mainland China.
 
+## Interlude
+
+### A visit to the office — `office/visit`
+
+Now and then, the office full screen for a minute: the same office as the widget, with your sessions at work in a loop (people typing, the rain or the snow in the windows, the rack's lights) and, in a storm, a flash of lightning now and then (one per strike, strikes at least 6 s apart: WCAG 2.3.1). Add it in Kiosko → Screens → Interludes; **every 5 minutes for 1 minute** is `everyMs: 300000`, `maxSeconds: 60`.
+
+![A visit to the office](docs/visit.jpg)
+
+- 6 frames a second, each painted when it is asked for from the scene of the moment it starts (only the clock moves on: the time at your door counts up). Nothing else is kept.
+- The same people as on the widget (it reads the widget's `staff.json`; someone new gets the person the widget would give them).
+- On a small screen, the part by your door with the queue as a list, as the widget.
+- **It stays away when nobody is in** (no session, or all hidden or filtered out), unless `showEmpty` is on. **Someone at your door is no reason to stay away**: unlike the games of other plugins, which step aside when a session waits for a permission, the visit shows them there, amber, with what they want and for how long.
+
+Options: those of the widget (to set the visit apart from it: another office, other labels, other projects…), and:
+
+| Option | Type | Default | |
+|---|---|---|---|
+| `showEmpty` | boolean | `false` | Also when nobody is in. Off: with no session in the office, the visit doesn't interrupt the screen. |
+
 ## Pictures
 
 | | |
@@ -111,10 +131,11 @@ All options and texts are in English, Spanish, German and Chinese (Traditional a
 | Small screens | [320×240](docs/door.png) · [172×320](docs/door-esp32.png) |
 | Labels with branches | [labels-branch](docs/labels-branch.png) |
 | Decorations | [Christmas](docs/deco-christmas.png) · [Halloween](docs/deco-halloween.png) · [New Year's Eve](docs/deco-newyear.png) |
+| The visit (interlude) | [video](docs/visit.webm) · [still](docs/visit.jpg) |
 
 ![Storm](docs/storm.png)
 
-They are painted by Kiosko's own compositor with the sample office (made-up sessions) in Madrid: `node --conditions=source scripts/screenshots.ts`.
+They are painted by Kiosko's own compositor with the sample office (made-up sessions) in Madrid: `node --conditions=source scripts/screenshots.ts`; the visit's, by `scripts/visit-preview.ts` (frames, then `ffmpeg` to WebM).
 
 ## Art
 
