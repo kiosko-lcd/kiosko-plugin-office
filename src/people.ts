@@ -58,7 +58,7 @@ export function byArrival<S extends Pick<SessionView, 'session_id' | 'started' |
 export function assignPeople(
   sessions: readonly Pick<SessionView, 'session_id' | 'started' | 'since' | 'project' | 'provider'>[],
   settings: readonly AgentSetting[],
-  o: { byProject?: boolean; kept?: Staff } = {},
+  o: { byProject?: boolean; kept?: Staff; reserved?: number } = {},
 ): Staff {
   const out: Staff = {};
   const used = new Set<number>();
@@ -66,7 +66,10 @@ export function assignPeople(
   const ordered = byArrival(sessions);
   const allowedOf = (s: (typeof ordered)[number]) => {
     const want = lookOf(s.provider, settings).people.map((p) => PEOPLE.indexOf(p)).filter((i) => i >= 0);
-    return want.length ? [...new Set(want)] : PEOPLE.map((_, i) => i);
+    const list = want.length ? [...new Set(want)] : PEOPLE.map((_, i) => i);
+    // Your person is yours, unless it is the only one this kind of agent may have.
+    const free = list.filter((i) => i !== o.reserved);
+    return free.length ? free : list;
   };
   // What was kept first, so newcomers probe around it.
   for (const s of ordered) {

@@ -57,7 +57,8 @@ async function settle(now: number, w = 1920, h = 462, sessions?: SessionView[]):
 test('by day the day’s office only, at night the night’s only, both at dusk; and only the people in it', async () => {
   forgetPictures();
   await settle(NOON);
-  const people = layoutOffice([sv('a', NOON), sv('b', NOON)], { now: NOON, zombieMs: 15 * MIN }).actors.map((a) => `people-${String(a.person).padStart(2, '0')}.png`);
+  // You at your desk (person 1 by default, kept from the sessions) and the people of the sessions.
+  const people = [1, ...layoutOffice([sv('a', NOON), sv('b', NOON)], { now: NOON, zombieMs: 15 * MIN, reserved: 1 }).actors.map((a) => a.person)].map((p) => `people-${String(p).padStart(2, '0')}.png`);
   assert.deepEqual(heldPictures(), ['office-loft-day.png', ...new Set(people), 'sky-loft.png'].sort());
   await settle(DUSK);
   assert.ok(heldPictures().includes('office-loft-day.png') && heldPictures().includes('office-loft-night.png'));

@@ -28,6 +28,10 @@ export const WORDS = {
   model: { en: 'Model', es: 'Modelo', de: 'Modell', 'zh-Hant': '模型', 'zh-Hans': '模型' },
   senior: { en: 'senior', es: 'sénior', de: 'Senior', 'zh-Hant': '資深', 'zh-Hans': '资深' },
   junior: { en: 'trainee', es: 'en prácticas', de: 'Praktikant', 'zh-Hant': '實習', 'zh-Hans': '实习' },
+  onCall: { en: 'on a call', es: 'en una llamada', de: 'im Gespräch', 'zh-Hant': '通話中', 'zh-Hans': '通话中' },
+  onCallSign: { en: 'On a call', es: 'En llamada', de: 'Im Gespräch', 'zh-Hant': '通話中', 'zh-Hans': '通话中' },
+  out: { en: 'out', es: 'fuera', de: 'unterwegs', 'zh-Hant': '外出', 'zh-Hans': '外出' },
+  noCoffee: { en: 'No coffee', es: 'Sin café', de: 'Kein Kaffee', 'zh-Hant': '沒咖啡了', 'zh-Hans': '没咖啡了' },
   gone: { en: 'This session has ended', es: 'Esta sesión ha terminado', de: 'Diese Sitzung ist beendet', 'zh-Hant': '這個工作階段已結束', 'zh-Hans': '这个会话已结束' },
 } satisfies Record<string, Localized>;
 
