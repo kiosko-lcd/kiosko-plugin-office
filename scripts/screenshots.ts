@@ -7,6 +7,10 @@
  * decorations of Christmas, Halloween and New Year's Eve (forced, as the
  * `decorations` option can). The rest without decorations.
  *
+ * 0.2: you on the phone and out, the rack green and red, the coffee pot
+ * nearly and quite empty, a celebration and Friday's pizza, from made-up
+ * readings of the calls, Home Assistant, GitLab, usage and agents plugins.
+ *
  *   node --conditions=source scripts/screenshots.ts
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -17,7 +21,7 @@ import { createBaseContext, themeById, type AnimationFrame } from '@kiosko/sdk';
 import { registerPanelFonts } from '@kiosko/sdk/testing';
 import plugin, { office } from '../src/index.ts';
 import { preloadArt, preloadDeco, STYLES } from '../src/art.ts';
-import { DEMO_BRANCHES, demoSessions } from '../src/demo.ts';
+import { DEMO_BRANCHES, demoExtras, demoSessions } from '../src/demo.ts';
 import { skyOfCode } from '../src/weather.ts';
 
 await preloadArt({ loadImage }, [...STYLES]);
@@ -35,17 +39,19 @@ mkdirSync(new URL('days/', out), { recursive: true });
 const WEDNESDAY = Date.parse('2026-12-09T11:40:00');
 const DAY = 86_400_000;
 
-function sourcesAt(now: number, code = 2) {
+function sourcesAt(now: number, code = 2, extra: Record<string, unknown> = {}) {
   return {
     'agents/sessions': { sessions: demoSessions(now, 'en'), zombieMs: 15 * 60_000 },
     'office/sky': { ...skyOfCode(code), latitude: MADRID.latitude, longitude: MADRID.longitude, fetched: now - 300_000 },
     'office/types': { types: ['agy', 'claude', 'codex'] },
+    ...demoExtras(now),
+    ...extra,
   };
 }
 
-function shot(file: string, now: number, width: number, height: number, o: { code?: number; options?: Record<string, unknown>; scale?: number; crop?: { x: number; y: number; w: number; h: number } } = {}): void {
+function shot(file: string, now: number, width: number, height: number, o: { code?: number; options?: Record<string, unknown>; scale?: number; crop?: { x: number; y: number; w: number; h: number }; sources?: Record<string, unknown> } = {}): void {
   const options = { decorations: 'off', ...o.options };
-  const r = composeWidget({ cfg, registry, theme, type: 'office/office', width, height, now, sources: sourcesAt(now, o.code), data: { staff: {}, branches: DEMO_BRANCHES }, options });
+  const r = composeWidget({ cfg, registry, theme, type: 'office/office', width, height, now, sources: sourcesAt(now, o.code, o.sources), data: { staff: {}, branches: DEMO_BRANCHES }, options });
   let canvas = r.canvas;
   if (o.crop) {
     const c = createCanvas(o.crop.w * 2, o.crop.h * 2);
@@ -77,6 +83,25 @@ shot('interns.png', WEDNESDAY, 1920, 462, { crop: { x: 470, y: 200, w: 660, h: 2
 // Ranks by model: a halo for a senior model, a trainee's lanyard for a junior one.
 shot('ranks.png', WEDNESDAY, 1920, 462, { crop: { x: 470, y: 150, w: 840, h: 255 } });
 
+// 0.2: you on the phone (the queue waits patiently) and out (your room dark, the queue sitting down).
+const HOME = (now: number, call: boolean, home: boolean) => ({ 'office/home': { call: { available: true, active: call, ...(call ? { app: 'Teams', since: now - 12 * 60_000 } : {}) }, switchbot: null, ha: [{ id: 'person.alex', name: 'Alex', domain: 'person', state: home ? 'home' : 'not_home', changedAt: now - 40 * 60_000 }] } });
+const RIGHT = { x: 1120, y: 80, w: 800, h: 330 };
+shot('you-call.png', WEDNESDAY, 1920, 462, { sources: HOME(WEDNESDAY, true, true), crop: RIGHT });
+shot('you-out.png', WEDNESDAY, 1920, 462, { sources: HOME(WEDNESDAY, false, false), crop: RIGHT });
+// The rack: green while pipelines run (a still frame: some lit), red for a while after one failed.
+const RACK = { x: 1250, y: 180, w: 200, h: 215 };
+shot('rack-running.png', WEDNESDAY, 1920, 462, { crop: RACK });
+shot('rack-failed.png', WEDNESDAY, 1920, 462, { sources: { 'office/rack': { gitlab: { running: 1, failedAt: WEDNESDAY - 4 * 60_000 }, runners: null } }, crop: RACK });
+// The coffee pot: nearly out (someone looks at it sadly), and out (the sign).
+const CORNER = { x: 0, y: 160, w: 420, h: 245 };
+const done = { 'agents/sessions': { sessions: demoSessions(WEDNESDAY, 'en').map((s) => (s.session_id === 'demo-api-8c07' ? { ...s, state: 'ready' as const, since: WEDNESDAY - 9 * 60_000 } : s)), zombieMs: 15 * 60_000 } };
+shot('coffee-low.png', WEDNESDAY, 1920, 462, { sources: { ...done, 'office/coffee': { used: 0.93 } }, crop: CORNER });
+shot('coffee-out.png', WEDNESDAY, 1920, 462, { sources: { ...done, 'office/coffee': { used: 1.04 } }, crop: CORNER });
+// A celebration (the scripts session just finished), and Friday's pizza.
+shot('party.png', WEDNESDAY, 1920, 462, { crop: CORNER });
+const FRIDAY = Date.parse('2026-12-11T17:10:00');
+shot('pizza.png', FRIDAY, 1920, 462, { crop: { x: 1060, y: 190, w: 300, h: 210 } });
+
 // The decorations, forced.
 shot('deco-christmas.png', WEDNESDAY, 1920, 462, { options: { decorations: 'christmas' }, scale: 2 / 3 });
 shot('deco-halloween.png', Date.parse('2026-10-30T18:30:00'), 1920, 462, { options: { decorations: 'halloween' }, scale: 2 / 3 });
@@ -97,7 +122,7 @@ shot('fog.png', Date.parse('2026-12-10T09:20:00'), 1920, 462, { code: 45, scale:
   const now = Date.parse('2026-12-07T19:40:00');
   const c = createCanvas(1920, 462);
   const g = c.getContext('2d');
-  const options = { office: 'weekday', labels: 'agent', groupBy: 'type', you: '', showDaylight: true, showWeather: true, showLightning: true, showInterns: true, showDeskStuff: true, showRanks: true, seniorModels: 'opus, fable, pro, ultra, max', juniorModels: 'haiku, mini, nano, lite, small, ollama, local, llama*, gemma*, phi*, *:*b', decorations: 'off', personByProject: false, projects: [], agents: [] };
+  const options = { office: 'weekday', labels: 'agent', groupBy: 'type', you: '', showYou: true, me: 'hoodie', showCall: true, presence: 'auto', presenceFilter: [], awayAfterMs: 1_800_000, rack: 'auto', rackRedMs: 900_000, showCoffee: true, coffeeLowAt: 85, showParty: true, pizzaAfter: 15, showDaylight: true, showWeather: true, showLightning: true, showInterns: true, showDeskStuff: true, showRanks: true, seniorModels: 'opus, fable, pro, ultra, max', juniorModels: 'haiku, mini, nano, lite, small, ollama, local, llama*, gemma*, phi*, *:*b', decorations: 'off', personByProject: false, projects: [], agents: [] };
   const anim: AnimationFrame = { plan: { id: 'lightning', frames: 12, fps: 12, params: { kind: 'storm', seed: 7 } }, i: 2, t: 2 / 11 };
   office.render(g, {
     ...createBaseContext({ now, locale: 'en' }),

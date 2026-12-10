@@ -2,7 +2,8 @@
  * The visit's preview for the store (docs/visit.jpg, and the frames of
  * docs/visit.webm): the interlude played as Kiosko plays it, with the
  * sample office (made-up sessions) in Madrid on a stormy Wednesday
- * afternoon, at 1920×462, shrunk to 1280×308.
+ * afternoon, at 1920×462, shrunk to 1280×308: you at your desk, the rack
+ * blinking for running pipelines, the coffee pot, a session cheering.
  *
  *   node --conditions=source scripts/visit-preview.ts <folder for the frames>
  *   ffmpeg -framerate 6 -i <folder>/%03d.png -c:v libvpx-vp9 -b:v 0 -crf 40 -pix_fmt yuv420p docs/visit.webm
@@ -13,7 +14,7 @@ import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { createBaseContext, themeById, validate } from '@kiosko/sdk';
 import { registerPanelFonts } from '@kiosko/sdk/testing';
 import { visit } from '../src/index.ts';
-import { demoSessions } from '../src/demo.ts';
+import { demoExtras, demoSessions } from '../src/demo.ts';
 import { skyOfCode } from '../src/weather.ts';
 import { VISIT_FPS } from '../src/visit.ts';
 
@@ -26,6 +27,7 @@ const now = Date.parse('2026-12-09T16:20:00');
 const sources = {
   'agents/sessions': { sessions: demoSessions(now, 'en'), zombieMs: 15 * 60_000 },
   'office/sky': { ...skyOfCode(95), latitude: MADRID.latitude, longitude: MADRID.longitude, fetched: now - 300_000 },
+  ...demoExtras(now),
 };
 const W = 1920, H = 462;
 const player = await visit.prepare({
