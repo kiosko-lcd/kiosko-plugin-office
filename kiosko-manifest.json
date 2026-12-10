@@ -9,7 +9,7 @@
     "zh-Hant": "辦公室",
     "zh-Hans": "办公室"
   },
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": {
     "en": "Your AI agent sessions as office workers in pixel art: what needs you queues at your door. Seven offices, the sun and the weather of your place in the windows.",
     "es": "Tus sesiones de agentes IA como oficinistas en pixel art: lo que te reclama hace cola en tu puerta. Siete oficinas, con el sol y el tiempo de tu ciudad en las ventanas.",
@@ -56,7 +56,13 @@
     ],
     "sources": [
       "agents/sessions",
-      "weather/current"
+      "weather/current",
+      "calls/active",
+      "homeassistant/states",
+      "switchbot/devices",
+      "gitlab/merge-requests",
+      "runners/runners",
+      "usage/ccusage"
     ]
   },
   "riskyOptions": [],
@@ -74,6 +80,30 @@
     {
       "type": "weather/current",
       "plugin": "weather"
+    },
+    {
+      "type": "calls/active",
+      "plugin": "calls"
+    },
+    {
+      "type": "homeassistant/states",
+      "plugin": "homeassistant"
+    },
+    {
+      "type": "switchbot/devices",
+      "plugin": "switchbot"
+    },
+    {
+      "type": "gitlab/merge-requests",
+      "plugin": "gitlab"
+    },
+    {
+      "type": "runners/runners",
+      "plugin": "runners"
+    },
+    {
+      "type": "usage/ccusage",
+      "plugin": "usage"
     }
   ],
   "widgets": [
@@ -121,6 +151,10 @@
       "sources": [
         "agents/sessions",
         "office/sky",
+        "office/home",
+        "office/rack",
+        "office/coffee",
+        "office/party",
         "office/types"
       ],
       "options": {
@@ -137,6 +171,18 @@
           "showRanks": true,
           "seniorModels": "opus, fable, pro, ultra, max",
           "juniorModels": "haiku, mini, nano, lite, small, ollama, local, llama*, gemma*, phi*, *:*b",
+          "showYou": true,
+          "me": "hoodie",
+          "showCall": true,
+          "presence": "auto",
+          "presenceFilter": [],
+          "awayAfterMs": 1800000,
+          "rack": "auto",
+          "rackRedMs": 900000,
+          "showCoffee": true,
+          "coffeeLowAt": 85,
+          "showParty": true,
+          "pizzaAfter": 15,
           "decorations": "auto",
           "personByProject": false,
           "projects": [],
@@ -538,6 +584,482 @@
             },
             "type": "string",
             "maxLength": 300
+          },
+          "showYou": {
+            "title": "You in your office",
+            "description": "You at the desk of your glass office; on the phone with the door shut during a call (the Calls plugin), and out, the room dark, when you are not home (Home Assistant or SwitchBot). Off: an empty office, as before.",
+            "default": true,
+            "x-ui": {
+              "label": {
+                "en": "You in your office",
+                "es": "Tú en tu despacho",
+                "de": "Du in deinem Büro",
+                "zh-Hant": "你在辦公室裡",
+                "zh-Hans": "你在办公室里"
+              },
+              "help": {
+                "en": "You at the desk of your glass office; on the phone with the door shut during a call (the Calls plugin), and out, the room dark, when you are not home (Home Assistant or SwitchBot). Off: an empty office, as before.",
+                "es": "Tú en la mesa de tu despacho de cristal; al teléfono y con la puerta cerrada durante una llamada (plugin Llamadas), y fuera, con la luz apagada, cuando no estás en casa (Home Assistant o SwitchBot). Apagado: el despacho vacío, como antes.",
+                "de": "Du am Schreibtisch deines Glasbüros; am Telefon bei geschlossener Tür während eines Anrufs (Anrufe-Plugin), und weg, das Licht aus, wenn du nicht zu Hause bist (Home Assistant oder SwitchBot). Aus: ein leeres Büro wie bisher.",
+                "zh-Hant": "你坐在玻璃辦公室的桌前；通話時（「通話」外掛）拿著電話、關上門；不在家時（Home Assistant 或 SwitchBot）辦公室熄燈、空無一人。關閉：辦公室和以前一樣空著。",
+                "zh-Hans": "你坐在玻璃办公室的桌前；通话时（“通话”插件）拿着电话、关上门；不在家时（Home Assistant 或 SwitchBot）办公室熄灯、空无一人。关闭：办公室和以前一样空着。"
+              }
+            },
+            "type": "boolean"
+          },
+          "me": {
+            "title": "Who you are",
+            "description": "One of the sixteen people. No session gets that person while you are shown.",
+            "default": "hoodie",
+            "x-ui": {
+              "label": {
+                "en": "Who you are",
+                "es": "Quién eres tú",
+                "de": "Wer du bist",
+                "zh-Hant": "你是誰",
+                "zh-Hans": "你是谁"
+              },
+              "help": {
+                "en": "One of the sixteen people. No session gets that person while you are shown.",
+                "es": "Una de las dieciséis personas. Mientras se te muestre, ninguna sesión tendrá esa persona.",
+                "de": "Eine der sechzehn Personen. Solange du gezeigt wirst, bekommt keine Sitzung diese Person.",
+                "zh-Hant": "十六人中的一位。顯示你時，不會有工作階段使用這個人。",
+                "zh-Hans": "十六人中的一位。显示你时，不会有会话使用这个人。"
+              },
+              "labels": {
+                "afro": {
+                  "en": "Afro hair, yellow sweater",
+                  "es": "Pelo afro, jersey amarillo",
+                  "de": "Afro, gelber Pullover",
+                  "zh-Hant": "爆炸頭、黃色毛衣",
+                  "zh-Hans": "爆炸头、黄色毛衣"
+                },
+                "hoodie": {
+                  "en": "Glasses, grey hoodie",
+                  "es": "Gafas, sudadera gris",
+                  "de": "Brille, grauer Hoodie",
+                  "zh-Hant": "眼鏡、灰色帽 T",
+                  "zh-Hans": "眼镜、灰色卫衣"
+                },
+                "braid": {
+                  "en": "Long braid, teal blouse",
+                  "es": "Trenza larga, blusa verde azulado",
+                  "de": "Langer Zopf, petrolfarbene Bluse",
+                  "zh-Hant": "長辮子、藍綠色上衣",
+                  "zh-Hans": "长辫子、蓝绿色上衣"
+                },
+                "beard": {
+                  "en": "Grey beard, brown cardigan",
+                  "es": "Barba gris, chaqueta de punto marrón",
+                  "de": "Grauer Bart, braune Strickjacke",
+                  "zh-Hant": "灰鬍子、棕色開襟毛衣",
+                  "zh-Hans": "灰胡子、棕色开衫"
+                },
+                "blazer": {
+                  "en": "Curly ponytail, red blazer",
+                  "es": "Coleta rizada, americana roja",
+                  "de": "Lockiger Pferdeschwanz, roter Blazer",
+                  "zh-Hant": "捲髮馬尾、紅色西裝外套",
+                  "zh-Hans": "卷发马尾、红色西装外套"
+                },
+                "polo": {
+                  "en": "Black beard, navy polo",
+                  "es": "Barba negra, polo azul marino",
+                  "de": "Schwarzer Bart, marineblaues Polo",
+                  "zh-Hant": "黑鬍子、深藍色 Polo 衫",
+                  "zh-Hans": "黑胡子、藏青色 Polo 衫"
+                },
+                "hijab": {
+                  "en": "Pink hijab, olive cardigan",
+                  "es": "Hiyab rosa, chaqueta verde oliva",
+                  "de": "Rosa Hidschab, olivgrüne Strickjacke",
+                  "zh-Hant": "粉紅頭巾、橄欖綠開襟衫",
+                  "zh-Hans": "粉色头巾、橄榄绿开衫"
+                },
+                "flannel": {
+                  "en": "Blond bun, green flannel shirt",
+                  "es": "Moño rubio, camisa de franela verde",
+                  "de": "Blonder Dutt, grünes Flanellhemd",
+                  "zh-Hant": "金色髮髻、綠色法蘭絨襯衫",
+                  "zh-Hans": "金色发髻、绿色法兰绒衬衫"
+                },
+                "vest": {
+                  "en": "Bob haircut, black vest",
+                  "es": "Media melena, chaleco negro",
+                  "de": "Bob, schwarze Weste",
+                  "zh-Hant": "鮑伯頭、黑色背心",
+                  "zh-Hans": "波波头、黑色马甲"
+                },
+                "locs": {
+                  "en": "Short locs, denim jacket",
+                  "es": "Rastas cortas, cazadora vaquera",
+                  "de": "Kurze Locs, Jeansjacke",
+                  "zh-Hant": "短髒辮、牛仔外套",
+                  "zh-Hans": "短脏辫、牛仔外套"
+                },
+                "lilac": {
+                  "en": "White hair, lilac sweater",
+                  "es": "Pelo blanco, jersey lila",
+                  "de": "Weißes Haar, lila Pullover",
+                  "zh-Hant": "白髮、淡紫色毛衣",
+                  "zh-Hans": "白发、淡紫色毛衣"
+                },
+                "stripes": {
+                  "en": "Red hair, striped T-shirt",
+                  "es": "Pelirrojo, camiseta de rayas",
+                  "de": "Rote Haare, gestreiftes T-Shirt",
+                  "zh-Hant": "紅髮、條紋 T 恤",
+                  "zh-Hans": "红发、条纹 T 恤"
+                },
+                "turtleneck": {
+                  "en": "Long black hair, mustard turtleneck",
+                  "es": "Melena negra, cuello vuelto mostaza",
+                  "de": "Langes schwarzes Haar, senfgelber Rollkragen",
+                  "zh-Hant": "黑長髮、芥末黃高領衫",
+                  "zh-Hans": "黑长发、芥末黄高领衫"
+                },
+                "turban": {
+                  "en": "Blue turban, light blue shirt",
+                  "es": "Turbante azul, camisa celeste",
+                  "de": "Blauer Turban, hellblaues Hemd",
+                  "zh-Hant": "藍色頭巾、淺藍色襯衫",
+                  "zh-Hans": "蓝色头巾、浅蓝色衬衫"
+                },
+                "dress": {
+                  "en": "Blonde waves, green dress",
+                  "es": "Ondas rubias, vestido verde",
+                  "de": "Blonde Wellen, grünes Kleid",
+                  "zh-Hant": "金色波浪髮、綠色洋裝",
+                  "zh-Hans": "金色波浪发、绿色连衣裙"
+                },
+                "burgundy": {
+                  "en": "Long braid, burgundy shirt",
+                  "es": "Trenza larga, camisa granate",
+                  "de": "Langer Zopf, weinrotes Hemd",
+                  "zh-Hant": "長辮子、酒紅色襯衫",
+                  "zh-Hans": "长辫子、酒红色衬衫"
+                }
+              }
+            },
+            "type": "string",
+            "enum": [
+              "afro",
+              "hoodie",
+              "braid",
+              "beard",
+              "blazer",
+              "polo",
+              "hijab",
+              "flannel",
+              "vest",
+              "locs",
+              "lilac",
+              "stripes",
+              "turtleneck",
+              "turban",
+              "dress",
+              "burgundy"
+            ]
+          },
+          "showCall": {
+            "title": "On the phone during calls",
+            "description": "While an app holds your microphone (the Calls plugin), you are on the phone with a sign on the door, and those at your door wait patiently, no hands up.",
+            "default": true,
+            "x-ui": {
+              "label": {
+                "en": "On the phone during calls",
+                "es": "Al teléfono durante las llamadas",
+                "de": "Am Telefon während Anrufen",
+                "zh-Hant": "通話時講電話",
+                "zh-Hans": "通话时打电话"
+              },
+              "help": {
+                "en": "While an app holds your microphone (the Calls plugin), you are on the phone with a sign on the door, and those at your door wait patiently, no hands up.",
+                "es": "Mientras una aplicación tenga tu micrófono (plugin Llamadas), estás al teléfono con un cartel en la puerta, y los que esperan en tu puerta lo hacen con paciencia, sin levantar la mano.",
+                "de": "Solange eine App dein Mikrofon nutzt (Anrufe-Plugin), telefonierst du mit einem Schild an der Tür, und wer an deiner Tür wartet, wartet geduldig, ohne Hand oben.",
+                "zh-Hant": "有應用程式在用你的麥克風時（「通話」外掛），你在講電話、門上掛牌子，門口排隊的人會耐心等，不舉手。",
+                "zh-Hans": "有应用在用你的麦克风时（“通话”插件），你在打电话、门上挂牌子，门口排队的人会耐心等，不举手。"
+              }
+            },
+            "type": "boolean"
+          },
+          "presence": {
+            "title": "Whether you are home, from",
+            "description": "Out: your office empty and dark, and those waiting for you sit down. Automatic: Home Assistant if it says, else SwitchBot’s sensors. Neither installed: always in.",
+            "default": "auto",
+            "x-ui": {
+              "label": {
+                "en": "Whether you are home, from",
+                "es": "Si estás en casa, según",
+                "de": "Ob du zu Hause bist, laut",
+                "zh-Hant": "是否在家，依據",
+                "zh-Hans": "是否在家，依据"
+              },
+              "help": {
+                "en": "Out: your office empty and dark, and those waiting for you sit down. Automatic: Home Assistant if it says, else SwitchBot’s sensors. Neither installed: always in.",
+                "es": "Fuera: tu despacho vacío y a oscuras, y los que te esperan se sientan. Automático: Home Assistant si lo dice, si no los sensores de SwitchBot. Sin ninguno instalado: siempre dentro.",
+                "de": "Weg: dein Büro leer und dunkel, und wer auf dich wartet, setzt sich. Automatisch: Home Assistant, wenn es etwas sagt, sonst die SwitchBot-Sensoren. Keins installiert: immer da.",
+                "zh-Hant": "外出時：辦公室空著、熄燈，等你的人會坐下來等。自動：優先用 Home Assistant，否則用 SwitchBot 感測器。兩者都沒裝：永遠在。",
+                "zh-Hans": "外出时：办公室空着、熄灯，等你的人会坐下来等。自动：优先用 Home Assistant，否则用 SwitchBot 传感器。两者都没装：永远在。"
+              },
+              "labels": {
+                "auto": {
+                  "en": "Automatic",
+                  "es": "Automático",
+                  "de": "Automatisch",
+                  "zh-Hant": "自動",
+                  "zh-Hans": "自动"
+                },
+                "homeassistant": {
+                  "en": "Home Assistant",
+                  "es": "Home Assistant",
+                  "de": "Home Assistant",
+                  "zh-Hant": "Home Assistant",
+                  "zh-Hans": "Home Assistant"
+                },
+                "switchbot": {
+                  "en": "SwitchBot sensors",
+                  "es": "Sensores SwitchBot",
+                  "de": "SwitchBot-Sensoren",
+                  "zh-Hant": "SwitchBot 感測器",
+                  "zh-Hans": "SwitchBot 传感器"
+                },
+                "off": {
+                  "en": "Nothing: always in",
+                  "es": "Nada: siempre dentro",
+                  "de": "Nichts: immer da",
+                  "zh-Hant": "不偵測：永遠在",
+                  "zh-Hans": "不检测：永远在"
+                }
+              }
+            },
+            "type": "string",
+            "enum": [
+              "auto",
+              "homeassistant",
+              "switchbot",
+              "off"
+            ]
+          },
+          "presenceFilter": {
+            "title": "Your presence sensors",
+            "description": "Names or ids, comma-separated, with * and !: person.alex, binary_sensor.study_occupancy, Study. Empty: every person in Home Assistant (home if any is), every SwitchBot motion or presence sensor.",
+            "default": [],
+            "x-ui": {
+              "label": {
+                "en": "Your presence sensors",
+                "es": "Tus sensores de presencia",
+                "de": "Deine Anwesenheitssensoren",
+                "zh-Hant": "你的在場感測器",
+                "zh-Hans": "你的人在传感器"
+              },
+              "help": {
+                "en": "Names or ids, comma-separated, with * and !: person.alex, binary_sensor.study_occupancy, Study. Empty: every person in Home Assistant (home if any is), every SwitchBot motion or presence sensor.",
+                "es": "Nombres o ids, separados por comas, con * y !: person.alex, binary_sensor.despacho_ocupacion, Despacho. Vacío: todas las personas de Home Assistant (en casa si alguna lo está), todos los sensores de movimiento o presencia SwitchBot.",
+                "de": "Namen oder IDs, durch Kommas getrennt, mit * und !: person.alex, binary_sensor.arbeitszimmer_belegung, Arbeitszimmer. Leer: alle Personen in Home Assistant (zu Hause, wenn eine es ist), alle Bewegungs- oder Anwesenheitssensoren von SwitchBot.",
+                "zh-Hant": "名稱或 id，以逗號分隔，可用 * 和 !：person.alex、binary_sensor.study_occupancy、Study。留空：Home Assistant 的所有人員（有人在家即算在家）、所有 SwitchBot 動作或在場感測器。",
+                "zh-Hans": "名称或 id，用逗号分隔，支持 * 和 !：person.alex、binary_sensor.study_occupancy、Study。留空：Home Assistant 的所有人员（有人在家即算在家）、所有 SwitchBot 运动或人在传感器。"
+              },
+              "advanced": true,
+              "widget": "filter"
+            },
+            "type": "array",
+            "items": {
+              "default": "",
+              "x-ui": {
+                "placeholder": "name, group/*, !old-*"
+              },
+              "type": "string"
+            },
+            "x-filter": true
+          },
+          "awayAfterMs": {
+            "title": "Out after no motion for",
+            "description": "SwitchBot’s sensors only: how long they see no one before you count as out.",
+            "default": 1800000,
+            "x-ui": {
+              "label": {
+                "en": "Out after no motion for",
+                "es": "Fuera tras no ver a nadie durante",
+                "de": "Weg nach keiner Bewegung seit",
+                "zh-Hant": "多久沒偵測到動作就算外出",
+                "zh-Hans": "多久没检测到动作就算外出"
+              },
+              "help": {
+                "en": "SwitchBot’s sensors only: how long they see no one before you count as out.",
+                "es": "Solo con los sensores SwitchBot: cuánto tiempo sin ver a nadie antes de contarte como fuera.",
+                "de": "Nur bei SwitchBot-Sensoren: wie lange sie niemanden sehen, bis du als weg giltst.",
+                "zh-Hant": "僅適用 SwitchBot 感測器：多久沒看到人才算你外出。",
+                "zh-Hans": "仅适用 SwitchBot 传感器：多久没看到人才算你外出。"
+              },
+              "advanced": true,
+              "unit": "ms"
+            },
+            "type": "integer",
+            "minimum": 300000,
+            "maximum": 28800000
+          },
+          "rack": {
+            "title": "The server rack shows",
+            "description": "Its lights blink green while your pipelines run, stay red a while when one fails and are off when nothing runs. Automatic: GitLab and your runners, whichever is installed. Off, or neither installed: some lights blinking now and then.",
+            "default": "auto",
+            "x-ui": {
+              "label": {
+                "en": "The server rack shows",
+                "es": "El rack de servidores muestra",
+                "de": "Das Server-Rack zeigt",
+                "zh-Hant": "伺服器機櫃顯示",
+                "zh-Hans": "服务器机柜显示"
+              },
+              "help": {
+                "en": "Its lights blink green while your pipelines run, stay red a while when one fails and are off when nothing runs. Automatic: GitLab and your runners, whichever is installed. Off, or neither installed: some lights blinking now and then.",
+                "es": "Sus luces parpadean en verde mientras corren tus pipelines, se quedan en rojo un rato cuando falla uno y se apagan cuando no corre nada. Automático: GitLab y tus runners, lo que esté instalado. Apagado, o sin ninguno: algunas luces parpadean de vez en cuando.",
+                "de": "Seine Lichter blinken grün, solange deine Pipelines laufen, bleiben eine Weile rot, wenn eine fehlschlägt, und sind aus, wenn nichts läuft. Automatisch: GitLab und deine Runner, was installiert ist. Aus, oder keins installiert: ab und zu blinken ein paar Lichter.",
+                "zh-Hant": "管線執行時燈號閃綠燈，有管線失敗時亮紅燈一段時間，沒有東西執行時熄燈。自動：GitLab 和你的 Runner，裝了哪個用哪個。關閉或都沒裝：偶爾閃幾個燈。",
+                "zh-Hans": "流水线运行时灯闪绿色，有流水线失败时亮红灯一段时间，没有东西运行时熄灯。自动：GitLab 和你的 Runner，装了哪个用哪个。关闭或都没装：偶尔闪几个灯。"
+              },
+              "labels": {
+                "auto": {
+                  "en": "Your pipelines (automatic)",
+                  "es": "Tus pipelines (automático)",
+                  "de": "Deine Pipelines (automatisch)",
+                  "zh-Hant": "你的管線（自動）",
+                  "zh-Hans": "你的流水线（自动）"
+                },
+                "gitlab": {
+                  "en": "GitLab’s pipelines",
+                  "es": "Los pipelines de GitLab",
+                  "de": "Die Pipelines von GitLab",
+                  "zh-Hant": "GitLab 管線",
+                  "zh-Hans": "GitLab 流水线"
+                },
+                "runners": {
+                  "en": "Your runners’ jobs",
+                  "es": "Los trabajos de tus runners",
+                  "de": "Die Jobs deiner Runner",
+                  "zh-Hant": "你的 Runner 作業",
+                  "zh-Hans": "你的 Runner 作业"
+                },
+                "off": {
+                  "en": "Nothing (decoration)",
+                  "es": "Nada (decoración)",
+                  "de": "Nichts (Dekoration)",
+                  "zh-Hant": "不顯示（裝飾）",
+                  "zh-Hans": "不显示（装饰）"
+                }
+              }
+            },
+            "type": "string",
+            "enum": [
+              "auto",
+              "gitlab",
+              "runners",
+              "off"
+            ]
+          },
+          "rackRedMs": {
+            "title": "Red after a failure for",
+            "default": 900000,
+            "x-ui": {
+              "label": {
+                "en": "Red after a failure for",
+                "es": "En rojo tras un fallo durante",
+                "de": "Rot nach einem Fehler für",
+                "zh-Hant": "失敗後亮紅燈多久",
+                "zh-Hans": "失败后亮红灯多久"
+              },
+              "advanced": true,
+              "unit": "ms"
+            },
+            "type": "integer",
+            "minimum": 60000,
+            "maximum": 14400000
+          },
+          "showCoffee": {
+            "title": "The coffee pot is your AI allowance",
+            "description": "The pot empties as your Claude limit (the Usage plugin) runs out; near it, someone at the coffee corner looks at it sadly; past it, a “No coffee” sign. It fills again when the limit renews.",
+            "default": true,
+            "x-ui": {
+              "label": {
+                "en": "The coffee pot is your AI allowance",
+                "es": "La cafetera es tu cupo de IA",
+                "de": "Die Kaffeekanne ist dein KI-Kontingent",
+                "zh-Hant": "咖啡壺代表你的 AI 額度",
+                "zh-Hans": "咖啡壶代表你的 AI 额度"
+              },
+              "help": {
+                "en": "The pot empties as your Claude limit (the Usage plugin) runs out; near it, someone at the coffee corner looks at it sadly; past it, a “No coffee” sign. It fills again when the limit renews.",
+                "es": "La cafetera se vacía a medida que se gasta tu límite de Claude (plugin Uso); cerca del límite, alguien en el rincón del café la mira con pena; pasado, un cartel de «Sin café». Se vuelve a llenar cuando se renueva.",
+                "de": "Die Kanne leert sich, während dein Claude-Limit (Nutzungs-Plugin) aufgebraucht wird; kurz davor schaut jemand in der Kaffeeecke traurig hin; danach ein Schild „Kein Kaffee“. Sie füllt sich wieder, wenn das Limit erneuert wird.",
+                "zh-Hant": "咖啡壺隨你的 Claude 限額（「用量」外掛）用掉而變空；快用完時，咖啡角的人會難過地看著它；超過後掛上「沒咖啡了」的牌子。限額重置後會再裝滿。",
+                "zh-Hans": "咖啡壶随你的 Claude 限额（“用量”插件）用掉而变空；快用完时，咖啡角的人会难过地看着它；超过后挂上“没咖啡了”的牌子。限额重置后会再装满。"
+              }
+            },
+            "type": "boolean"
+          },
+          "coffeeLowAt": {
+            "title": "Nearly out of coffee at",
+            "default": 85,
+            "x-ui": {
+              "label": {
+                "en": "Nearly out of coffee at",
+                "es": "Casi sin café al",
+                "de": "Fast kein Kaffee mehr bei",
+                "zh-Hant": "快沒咖啡的門檻",
+                "zh-Hans": "快没咖啡的门槛"
+              },
+              "advanced": true,
+              "unit": "%"
+            },
+            "type": "integer",
+            "minimum": 50,
+            "maximum": 99
+          },
+          "showParty": {
+            "title": "Celebrations",
+            "description": "A session that finishes its work (ready after working a while) or opens a pull request cheers under some confetti for two minutes: small pieces drifting down, no flashes.",
+            "default": true,
+            "x-ui": {
+              "label": {
+                "en": "Celebrations",
+                "es": "Celebraciones",
+                "de": "Feiern",
+                "zh-Hant": "慶祝",
+                "zh-Hans": "庆祝"
+              },
+              "help": {
+                "en": "A session that finishes its work (ready after working a while) or opens a pull request cheers under some confetti for two minutes: small pieces drifting down, no flashes.",
+                "es": "Una sesión que termina su trabajo (lista tras trabajar un rato) o abre una pull request lo celebra con confeti durante dos minutos: trocitos que caen despacio, sin destellos.",
+                "de": "Eine Sitzung, die ihre Arbeit beendet (bereit, nachdem sie eine Weile gearbeitet hat) oder einen Pull Request öffnet, jubelt zwei Minuten lang unter Konfetti: kleine Schnipsel, die langsam fallen, kein Blitzen.",
+                "zh-Hant": "工作階段完成工作（工作一陣子後變成就緒）或開了 PR 時，會在彩帶中歡呼兩分鐘：小紙片慢慢飄落，不會閃爍。",
+                "zh-Hans": "会话完成工作（工作一阵子后变为就绪）或开了 PR 时，会在彩纸中欢呼两分钟：小纸片慢慢飘落，不会闪烁。"
+              }
+            },
+            "type": "boolean"
+          },
+          "pizzaAfter": {
+            "title": "Friday pizza after this many sessions",
+            "description": "On Friday from 3 pm, a box of pizza on the meeting table if this many sessions finished their work this week. 0: never.",
+            "default": 15,
+            "x-ui": {
+              "label": {
+                "en": "Friday pizza after this many sessions",
+                "es": "Pizza el viernes tras tantas sesiones",
+                "de": "Freitagspizza ab so vielen Sitzungen",
+                "zh-Hant": "週五披薩所需的工作階段數",
+                "zh-Hans": "周五披萨所需的会话数"
+              },
+              "help": {
+                "en": "On Friday from 3 pm, a box of pizza on the meeting table if this many sessions finished their work this week. 0: never.",
+                "es": "El viernes desde las 15:00, una caja de pizza en la mesa de reuniones si esta semana han terminado su trabajo tantas sesiones. 0: nunca.",
+                "de": "Freitags ab 15 Uhr eine Pizzaschachtel auf dem Besprechungstisch, wenn diese Woche so viele Sitzungen ihre Arbeit beendet haben. 0: nie.",
+                "zh-Hant": "週五下午 3 點起，若本週有這麼多個工作階段完成工作，會議桌上會出現一盒披薩。0：永不。",
+                "zh-Hans": "周五下午 3 点起，若本周有这么多会话完成工作，会议桌上会出现一盒披萨。0：从不。"
+              }
+            },
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 500
           },
           "decorations": {
             "title": "Decorations",
@@ -1020,6 +1542,101 @@
         "de": "Die Arten von KI-Agenten, die das Büro in deinen Sitzungen gesehen hat, zusätzlich zu den bekannten, damit ihre Einstellungen aus einer Liste gewählt werden können.",
         "zh-Hant": "辦公室在你的工作階段中見過的 AI 代理類型（以及它已知的類型），讓你能從清單中挑選設定。",
         "zh-Hans": "办公室在你的会话中见过的 AI 智能体类型（以及它已知的类型），让你能从列表中挑选设置。"
+      },
+      "polled": true,
+      "intervalMs": 300000,
+      "reads": [
+        "agents/sessions"
+      ],
+      "options": null
+    },
+    {
+      "type": "office/home",
+      "name": {
+        "en": "You at the office",
+        "es": "Tú en la oficina",
+        "de": "Du im Büro",
+        "zh-Hant": "你在辦公室",
+        "zh-Hans": "你在办公室"
+      },
+      "description": {
+        "en": "Whether you are on a call (the Calls plugin) and whether you are home (Home Assistant’s people and occupancy sensors, or SwitchBot’s motion and presence sensors), for you in your glass office. Each only if its plugin is installed; nothing is read twice.",
+        "es": "Si estás en una llamada (plugin Llamadas) y si estás en casa (las personas y sensores de ocupación de Home Assistant, o los sensores de movimiento y presencia de SwitchBot), para ti en tu despacho de cristal. Cada cosa solo si su plugin está instalado; no se lee nada dos veces.",
+        "de": "Ob du telefonierst (Anrufe-Plugin) und ob du zu Hause bist (Personen und Belegungssensoren von Home Assistant oder Bewegungs- und Anwesenheitssensoren von SwitchBot), für dich in deinem Glasbüro. Jedes nur, wenn sein Plugin installiert ist; nichts wird doppelt gelesen.",
+        "zh-Hant": "你是否正在通話（「通話」外掛）以及是否在家（Home Assistant 的人員與佔用感測器，或 SwitchBot 的動作與在場感測器），用來顯示玻璃辦公室裡的你。各項只在對應外掛已安裝時才讀取，不會重複讀取。",
+        "zh-Hans": "你是否正在通话（“通话”插件）以及是否在家（Home Assistant 的人员与占用传感器，或 SwitchBot 的运动与人在传感器），用来显示玻璃办公室里的你。各项只在对应插件已安装时才读取，不会重复读取。"
+      },
+      "polled": true,
+      "intervalMs": 300000,
+      "reads": [
+        "calls/active",
+        "homeassistant/states",
+        "switchbot/devices"
+      ],
+      "options": null
+    },
+    {
+      "type": "office/rack",
+      "name": {
+        "en": "The server rack",
+        "es": "El rack de servidores",
+        "de": "Das Server-Rack",
+        "zh-Hant": "伺服器機櫃",
+        "zh-Hans": "服务器机柜"
+      },
+      "description": {
+        "en": "Your pipelines for the rack’s lights: running and failed pipelines of your merge requests (GitLab plugin) and jobs on your runner (Runners plugin). Each only if its plugin is installed.",
+        "es": "Tus pipelines para las luces del rack: los pipelines que corren y los que fallan de tus merge requests (plugin GitLab) y los trabajos de tu runner (plugin Runners). Cada cosa solo si su plugin está instalado.",
+        "de": "Deine Pipelines für die Lichter des Racks: laufende und fehlgeschlagene Pipelines deiner Merge Requests (GitLab-Plugin) und Jobs auf deinem Runner (Runners-Plugin). Jedes nur, wenn sein Plugin installiert ist.",
+        "zh-Hant": "機櫃燈號代表你的管線：你的 MR 正在執行或失敗的管線（GitLab 外掛），以及你的 Runner 上的作業（Runners 外掛）。各項只在對應外掛已安裝時才讀取。",
+        "zh-Hans": "机柜灯代表你的流水线：你的 MR 正在运行或失败的流水线（GitLab 插件），以及你的 Runner 上的作业（Runners 插件）。各项只在对应插件已安装时才读取。"
+      },
+      "polled": true,
+      "intervalMs": 300000,
+      "reads": [
+        "gitlab/merge-requests",
+        "runners/runners"
+      ],
+      "options": null
+    },
+    {
+      "type": "office/coffee",
+      "name": {
+        "en": "The coffee pot",
+        "es": "La cafetera",
+        "de": "Die Kaffeekanne",
+        "zh-Hant": "咖啡壺",
+        "zh-Hans": "咖啡壶"
+      },
+      "description": {
+        "en": "How much of your Claude allowance is left, for the coffee pot: the tightest of the Usage plugin’s limit windows or spending caps. Only if the Usage plugin is installed (it runs ccusage on its own schedule).",
+        "es": "Cuánto te queda de tu cupo de Claude, para la cafetera: la más justa de las ventanas de límite o topes de gasto del plugin Uso. Solo si el plugin Uso está instalado (ejecuta ccusage a su ritmo).",
+        "de": "Wie viel von deinem Claude-Kontingent übrig ist, für die Kaffeekanne: das knappste der Limitfenster oder Ausgabengrenzen des Nutzungs-Plugins. Nur wenn das Nutzungs-Plugin installiert ist (es führt ccusage in seinem eigenen Takt aus).",
+        "zh-Hant": "咖啡壺代表你剩下多少 Claude 額度：「用量」外掛中最緊的限額時段或花費上限。僅在「用量」外掛已安裝時讀取（它依自己的節奏執行 ccusage）。",
+        "zh-Hans": "咖啡壶代表你还剩多少 Claude 额度：“用量”插件中最紧的限额时段或花费上限。仅在“用量”插件已安装时读取（它按自己的节奏运行 ccusage）。"
+      },
+      "polled": true,
+      "intervalMs": 600000,
+      "reads": [
+        "usage/ccusage"
+      ],
+      "options": null
+    },
+    {
+      "type": "office/party",
+      "name": {
+        "en": "Celebrations",
+        "es": "Celebraciones",
+        "de": "Feiern",
+        "zh-Hant": "慶祝",
+        "zh-Hans": "庆祝"
+      },
+      "description": {
+        "en": "Sessions that just finished their work or opened a pull request, for a cheer and some confetti, and how many sessions finished this week, for Friday’s pizza (kept in its data folder).",
+        "es": "Las sesiones que acaban de terminar su trabajo o de abrir una pull request, para celebrarlo con confeti, y cuántas sesiones han terminado esta semana, para la pizza del viernes (se guarda en su carpeta de datos).",
+        "de": "Sitzungen, die gerade ihre Arbeit beendet oder einen Pull Request geöffnet haben, für Jubel und Konfetti, und wie viele Sitzungen diese Woche fertig wurden, für die Pizza am Freitag (in seinem Datenordner gespeichert).",
+        "zh-Hant": "剛完成工作或開了 PR 的工作階段，用歡呼和彩帶慶祝；以及本週完成了多少工作階段，作為週五披薩的依據（存在它的資料夾）。",
+        "zh-Hans": "刚完成工作或开了 PR 的会话，用欢呼和彩纸庆祝；以及本周完成了多少会话，作为周五披萨的依据（存在它的数据文件夹）。"
       },
       "polled": true,
       "intervalMs": 300000,
