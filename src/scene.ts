@@ -16,12 +16,16 @@
 import type { Canvas, Formatters, Graphics, Image, Localized, PluralForms, Theme } from '@kiosko/sdk';
 import type * as Kit from '@loksly/lcd-canvas-kit';
 import { lookOf, type AgentSetting } from './agents.ts';
-import { ART, decoPicture, officePicture, personPicture, skyMask, type Needs, type Rect, type Style } from './art.ts';
+import { ART, decoPicture, officePicture, skyMask, spriteOf, type Needs, type Rect, type Style } from './art.ts';
+import type { Coffee } from './coffee.ts';
+import type { YouState } from './home.ts';
+import type { RackState } from './rack.ts';
 import { DECO_AT, picturesOf, type Season } from './deco.ts';
+import type { DecoPicture } from './art.ts';
 import { cupStep, paperStep } from './desk.ts';
 import { createCanvas } from './canvas.ts';
 import { hashString } from './hash.ts';
-import { claims, EXIT, internsMoreAt, FLOOR, INTERN_FLOOR, INTERN_SCALE, OVERFLOW_AT, PLATE, POSE, RACK, SEATS, SITTING, WORLD, placeLabels, type Activity, type Actor, type Layout, type Place, type Pose } from './layout.ts';
+import { BOSS, claims, EXIT, GLASS, GLASS_DOOR, internsMoreAt, FLOOR, INTERN_FLOOR, INTERN_SCALE, OVERFLOW_AT, PIZZA_AT, PLATE, POSE, POT, RACK, SEATS, SITTING, WORLD, placeLabels, type Activity, type Actor, type Layout, type Place, type Pose } from './layout.ts';
 import { mix, skyColors } from './light.ts';
 import type { SessionView } from './types.ts';
 import type { Sky } from './weather.ts';
@@ -51,6 +55,7 @@ export interface Leaver {
 
 export type Motion =
   | { kind: 'work'; t: number; i: number }
+  | { kind: 'party'; t: number; i: number }
   | { kind: 'storm'; t: number; i: number; seed: number }
   | { kind: 'walk'; t: number; from: Record<string, { x: number; pose: Pose; place: Place }>; gone: Leaver[] };
 
@@ -64,7 +69,8 @@ export interface SceneInput {
   /** Paint the sky (weather, the sun's colours); off: the picture's own. */
   paintSky: boolean;
   labels: LabelMode;
-  you: string;
+  /** The name on your glass office. */
+  youName: string;
   agents: readonly AgentSetting[];
   branches: Record<string, string>;
   now: number;
@@ -82,6 +88,16 @@ export interface SceneInput {
   deskStuff: boolean;
   /** Today's decorations. */
   seasons: readonly Season[];
+  /** You in your glass office (null: not shown): at your desk, on the phone, or out (the room dark). */
+  you?: { state: YouState; person: number; since?: number } | null;
+  /** The rack's lights: your pipelines, or the old blinking (`decor`) when nothing says. */
+  rack?: RackState;
+  /** The coffee pot: your AI allowance (null: not shown). */
+  coffee?: Coffee | null;
+  /** Sessions cheering now (confetti over them). */
+  cheer?: readonly string[];
+  /** Friday's pizza on the meeting table. */
+  pizza?: boolean;
 }
 
 // ---------- Geometry ----------
@@ -128,7 +144,7 @@ export function transformFor(box: Box): Transform {
 
 /** Where a person's sprite is on the panel. */
 export function spriteRect(tr: Transform, person: number, pose: number, x: number, lift = 0, intern = false): Rect {
-  const r = ART.people[person]?.[pose] ?? ART.people[0]![0]!;
+  const r = spriteOf(person, pose)?.rect ?? ART.people[0]![0]!;
   const k = intern ? INTERN_SCALE : 1;
   const w = r.w * tr.s * k, h = r.h * tr.s * k;
   const feet = FLOOR + (intern ? INTERN_FLOOR : 0) - lift;
@@ -201,14 +217,29 @@ const sizeOf = (box: Pick<Box, 'w' | 'h'>) => `${Math.max(1, Math.round(box.w))}
  * time the light changes a step would cost little time but leave the
  * process' memory more scattered than keeping them.
  */
-export function needsOf(input: Pick<SceneInput, 'style' | 'light' | 'paintSky' | 'layout'> & { motion?: Motion | undefined }): Needs {
+export function needsOf(input: Pick<SceneInput, 'style' | 'light' | 'paintSky' | 'layout'> & { motion?: Motion | undefined; you?: SceneInput['you'] }): Needs {
   const night = nightStep(input.light.night);
   const people = new Set<number>();
-  for (const a of input.layout.actors) people.add(a.person);
+  const extra = new Set<number>();
+  const add = (person: number, pose: number) => (pose >= POSE.phone ? extra : people).add(person);
+  for (const a of input.layout.actors) add(a.person, a.pose);
   for (const i of input.layout.interns) people.add(i.person);
-  if (input.motion?.kind === 'walk') for (const g of input.motion.gone) people.add(g.person);
-  return { style: input.style, day: night < 1, night: night > 0, sky: input.paintSky && input.style !== 'space', people: [...people].sort((a, b) => a - b) };
+  if (input.motion?.kind === 'walk') {
+    for (const g of input.motion.gone) add(g.person, g.pose);
+    // On the way, a person stands as it was: those who were sitting waiting need that pose too.
+    for (const a of input.layout.actors) {
+      const f = input.motion.from[a.id];
+      if (f) add(a.person, f.pose);
+    }
+  }
+  const you = input.you;
+  if (you && you.state !== 'out') add(you.person, youPose(you.state));
+  const sort = (x: Set<number>) => [...x].sort((a, b) => a - b);
+  return { style: input.style, day: night < 1, night: night > 0, sky: input.paintSky && input.style !== 'space', people: sort(people), ...(extra.size ? { extra: sort(extra) } : {}) };
 }
+
+/** Your pose: at your desk (typing), or on the phone. */
+const youPose = (state: YouState): Pose => (state === 'call' ? POSE.phone : POSE.typing);
 
 /** Whether the last frame of every size had all its pictures (else it is painted again soon: see the widget's `redraw`). */
 export function paintedWhole(): boolean {
@@ -500,6 +531,8 @@ interface Figure {
   lift: number;
   actor: Actor | null;
   intern: boolean;
+  /** Facing left (you at your desk; someone looking at the coffee pot). */
+  flip?: boolean;
 }
 
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
@@ -566,18 +599,24 @@ export function figuresOf(layout: Layout, motion: Motion | undefined): Figure[] 
 function paintPeople(g: Graphics, tr: Transform, figures: Figure[], motion: Motion | undefined): void {
   g.imageSmoothingEnabled = tr.s !== 1;
   g.imageSmoothingQuality = 'high';
-  const work = motion?.kind === 'work' || motion?.kind === 'storm' ? motion : null;
+  const work = motion && motion.kind !== 'walk' ? motion : null;
   for (const f of figures) {
     if (f.alpha <= 0) continue;
-    const src = ART.people[f.person]?.[f.pose];
-    const picture = personPicture(f.person);
-    if (!src || !picture) continue;
+    const sprite = spriteOf(f.person, f.pose);
+    if (!sprite?.picture) continue;
+    const src = sprite.rect;
     // Typing: a pixel up and down, each at its own beat (never on the first or the last frame).
     let lift = f.lift;
     if (work && f.pose === POSE.typing && work.t > 0 && work.t < 1) lift += (work.i + (f.actor?.slot ?? 0)) % 2 ? 1 / tr.s : 0;
     const r = spriteRect(tr, f.person, f.pose, f.x, lift, f.intern);
     g.globalAlpha = f.alpha;
-    g.drawImage(picture, src.x, src.y, src.w, src.h, r.x, r.y, r.w, r.h);
+    if (f.flip) {
+      g.save();
+      g.translate(r.x + r.w, r.y);
+      g.scale(-1, 1);
+      g.drawImage(sprite.picture, src.x, src.y, src.w, src.h, 0, 0, r.w, r.h);
+      g.restore();
+    } else g.drawImage(sprite.picture, src.x, src.y, src.w, src.h, r.x, r.y, r.w, r.h);
   }
   g.globalAlpha = 1;
   g.imageSmoothingEnabled = true;
@@ -602,8 +641,8 @@ export function headOf(person: number, pose: number): Head | null {
   const key = `${person}:${pose}`;
   const hit = heads.get(key);
   if (hit !== undefined) return hit;
-  const picture = personPicture(person);
-  const r = ART.people[person]?.[pose];
+  const sprite = spriteOf(person, pose);
+  const picture = sprite?.picture, r = sprite?.rect;
   if (!picture || !r) return null;
   const c = createCanvas(r.w, r.h);
   const g = c.getContext('2d');
@@ -646,7 +685,7 @@ function paintRanks(g: Graphics, tr: Transform, figures: Figure[]): void {
     const head = headOf(f.person, f.pose);
     if (!head) continue;
     const r = spriteRect(tr, f.person, f.pose, f.x, f.lift);
-    const hx = r.x + head.fx * r.w;
+    const hx = r.x + (f.flip ? 1 - head.fx : head.fx) * r.w;
     g.globalAlpha = f.alpha;
     if (rank === 'senior') {
       const cy = r.y + head.top * r.h - 4 * s;
@@ -679,16 +718,36 @@ function paintRanks(g: Graphics, tr: Transform, figures: Figure[]): void {
   g.globalAlpha = 1;
 }
 
-/** The rack's lights blinking, while an animation plays. */
-function paintRack(g: Graphics, tr: Transform, i: number): void {
+/**
+ * The rack's lights. `decor` (nothing says what runs): a few blinking while
+ * an animation plays, as in 0.1. Your pipelines: green blinking while they
+ * run (a still frame shows some lit), red and still for a while after a
+ * failure, nothing more when nothing runs. A light changes at most every
+ * other frame, a small spot: no flashing.
+ */
+export function paintRack(g: Graphics, tr: Transform, state: RackState, i: number | null): void {
+  if (state === 'idle') return;
   const cols = 4, rows = 8;
+  const size = Math.max(1, Math.round((state === 'decor' ? 2 : 3) * tr.s));
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const h = hashString(`${r}:${c}:${Math.floor(i / 2)}`);
-      if (h % 3) continue;
+      let color: string | null = null;
+      if (state === 'failed') {
+        // The lights of the upper half, red and still.
+        if ((r + c) % 2 === 0) color = 'rgba(255,60,50,1)';
+      } else if (state === 'running') {
+        const h = hashString(`${r}:${c}:${i === null ? 0 : Math.floor(i / 2)}`);
+        if (h % 3 !== 0) color = 'rgba(90,255,120,1)';
+      } else {
+        if (i === null) continue;
+        const h = hashString(`${r}:${c}:${Math.floor(i / 2)}`);
+        if (h % 3) continue;
+        color = h % 2 ? 'rgba(120,255,140,0.9)' : 'rgba(255,190,80,0.85)';
+      }
+      if (!color) continue;
       const x = tr.ox + (RACK.x + 6 + c * 13) * tr.s, y = tr.oy + (RACK.y + 4 + r * 7.5) * tr.s;
-      g.fillStyle = h % 2 ? 'rgba(120,255,140,0.9)' : 'rgba(255,190,80,0.85)';
-      g.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(2 * tr.s)), Math.max(1, Math.round(2 * tr.s)));
+      g.fillStyle = color;
+      g.fillRect(Math.round(x), Math.round(y), size, size);
     }
   }
 }
@@ -904,28 +963,65 @@ export function paintScene(g: Graphics, box: Box, input: SceneInput): void {
     return;
   }
   // Something still being decoded: this frame is painted again soon.
-  const whole = !base.stale && needsOf(input).people.every((p) => personPicture(p)) && picturesOf(input.seasons).every((d) => decoPicture(d));
+  const needs = needsOf(input);
+  const whole = !base.stale && needs.people.every((p) => spriteOf(p, 0)?.picture) && (needs.extra ?? []).every((p) => spriteOf(p, POSE.phone)?.picture) && extraPictures(input).every((d) => decoPicture(d));
   g.drawImage(base.canvas, box.x, box.y);
   const m = input.motion;
   const t = m && m.kind !== 'walk' ? m.t : 0;
   paintFall(g, input, tr, t);
   let room = 0;
   if (m?.kind === 'storm') room = paintLightning(g, input, tr, m.i, m.seed).room;
-  if (m && m.kind !== 'walk' && m.t > 0 && m.t < 1) paintRack(g, tr, m.i);
+  const playing = !!m && m.kind !== 'walk' && m.t > 0 && m.t < 1;
+  paintRack(g, tr, input.rack ?? 'decor', playing ? m.i : null);
   paintDecorations(g, input, tr);
   paintDesks(g, input, tr);
+  if (input.coffee) paintPot(g, input, tr, input.coffee);
+  const you = input.you;
+  if (you?.state === 'out') {
+    // Out: your room's lights off.
+    g.fillStyle = 'rgba(8,12,22,0.5)';
+    g.fillRect(Math.round(tr.ox + GLASS.x * tr.s), Math.round(tr.oy + GLASS.y * tr.s), Math.round(GLASS.w * tr.s), Math.round(GLASS.h * tr.s));
+  }
   const figures = figuresOf(input.layout, m);
+  if (you && you.state !== 'out') figures.unshift({ id: '~you', x: BOSS.x, pose: youPose(you.state), person: you.person, alpha: 1, lift: 0, actor: null, intern: false, flip: true });
+  // Near the end of your allowance, the first one at the coffee corner turns to the pot.
+  const sad = input.coffee && (input.coffee.low || input.coffee.out) ? figures.find((f) => f.actor?.place === 'coffee' && f.actor.slot === 0 && f.alpha >= 1) : undefined;
+  if (sad) sad.flip = true;
   paintPeople(g, tr, figures, m);
   paintRanks(g, tr, figures);
+  // On the table, in front of whoever sits there.
+  if (input.pizza) paintPizza(g, tr);
+  if (sad) paintSadBubble(g, tr, sad);
+  if (input.cheer?.length) {
+    const falling = m && m.t > 0 && m.t < 1 ? m.t : null;
+    for (const id of input.cheer) {
+      const f = figures.find((x) => x.id === id && x.alpha > 0);
+      if (f) paintConfetti(g, tr, f.x, hashString(id), falling);
+    }
+  }
+  if (you?.state === 'call') paintOnCall(g, input, tr);
   if (room > 0) {
     g.fillStyle = `rgba(235,240,255,${room})`;
     g.fillRect(box.x, box.y, box.w, box.h);
   }
-  // Your name on the glass office.
-  const plate = input.you.trim() || input.t(WORDS.you);
+  // Your name on the glass office (and where you are, when you are on the phone or out).
+  const plateName = input.youName.trim() || input.t(WORDS.you);
+  const plate = you?.state === 'call' ? `${plateName} · ${input.t(WORDS.onCall)}` : you?.state === 'out' ? `${plateName} · ${input.t(WORDS.out)}` : plateName;
   const ps = Math.max(9, Math.round(labelSize(tr.s) * 0.85));
   const px = tr.ox + PLATE.x * tr.s, py = tr.oy + PLATE.y * tr.s;
-  if (px > box.x + 20 && px < box.x + box.w - 20) pill(g, input, input.kit.truncate(g, plate, 160 * tr.s + 40, { size: ps, family: theme.fonts.sansBold }), px, py, ps, theme.colors.ink);
+  if (px > box.x + 20 && px < box.x + box.w - 20) {
+    const pf = { size: ps, family: theme.fonts.sansBold };
+    const text = input.kit.truncate(g, plate, Math.max(60, box.w - 16 - ps), pf);
+    // Kept inside the tile: a longer plate (on a call, out) moves left.
+    const half = input.kit.measureTracked(g, text, pf) / 2 + ps / 2;
+    pill(g, input, text, Math.max(box.x + 2 + half, Math.min(px, box.x + box.w - 2 - half)), py, ps, you?.state === 'out' ? theme.colors.inkDim : theme.colors.ink);
+  }
+  else if (you && you.state !== 'in') {
+    // Your office out of the tile (a narrow screen): where you are, at the bottom.
+    const pf = { size: ps, family: theme.fonts.sansBold };
+    const text = input.kit.truncate(g, plate, Math.max(40, box.w - 8 - ps), pf);
+    pill(g, input, text, box.x + box.w / 2, box.y + box.h - ps, ps, theme.colors.ink);
+  }
   if (tr.door) {
     paintQueueList(g, input, box);
   } else {
@@ -1054,4 +1150,132 @@ export function forgetKept(): void {
   bases.clear();
   lacking.clear();
   drops.clear();
+}
+
+// ---------- 0.2: the coffee pot, the pizza, the confetti, the sign on your door ----------
+
+/** The small pictures a frame needs besides the office and its people: the decorations, Friday's pizza. */
+export function extraPictures(input: Pick<SceneInput, 'seasons' | 'pizza'>): DecoPicture[] {
+  return [...picturesOf(input.seasons), ...(input.pizza ? (['pizza'] as const) : [])];
+}
+
+/**
+ * The coffee pot under the espresso machine: glass, with what is left of
+ * your allowance in coffee. Past the limit, a "no coffee" sign on the
+ * machine.
+ */
+function paintPot(g: Graphics, input: SceneInput, tr: Transform, c: Coffee): void {
+  const s = tr.s;
+  const X = (v: number) => Math.round(tr.ox + v * s), Y = (v: number) => Math.round(tr.oy + v * s);
+  const px = (v: number) => Math.max(1, Math.round(v * s));
+  const w = 15, h = 19, x0 = POT.x - w / 2, y0 = POT.bottom - h;
+  // Outline, glass, the coffee left, a lid and a handle.
+  g.fillStyle = '#20242b';
+  g.fillRect(X(x0 - 1), Y(y0 - 1), px(w + 2), px(h + 2));
+  g.fillStyle = '#d3e2ea';
+  g.fillRect(X(x0), Y(y0 + 2), px(w), px(h - 2));
+  const inner = h - 4;
+  const fill = Math.round(inner * c.level);
+  if (fill > 0) {
+    g.fillStyle = '#5a3520';
+    g.fillRect(X(x0 + 1), Y(POT.bottom - 1 - fill), px(w - 2), px(fill));
+    g.fillStyle = '#7b4a2c';
+    g.fillRect(X(x0 + 1), Y(POT.bottom - 1 - fill), px(w - 2), px(1));
+  }
+  g.fillStyle = '#20242b';
+  g.fillRect(X(x0 - 1), Y(y0 - 1), px(w + 2), px(3));
+  g.fillRect(X(x0 + w), Y(y0 + 5), px(4), px(2));
+  g.fillRect(X(x0 + w + 2), Y(y0 + 5), px(2), px(9));
+  g.fillRect(X(x0 + w), Y(y0 + 12), px(4), px(2));
+  // A glint on the glass.
+  g.fillStyle = 'rgba(255,255,255,0.75)';
+  g.fillRect(X(x0 + 2), Y(y0 + 4), px(1), px(h - 8));
+  if (!c.out) return;
+  const { theme, kit } = input;
+  const size = Math.max(8, Math.round(9 * s));
+  const f = { size, family: theme.fonts.sansBold, color: '#c62828', ink: true };
+  const text = input.t(WORDS.noCoffee);
+  const tw = kit.measureTracked(g, text, f);
+  const cx = X(53), cy = Y(276);
+  const bw = Math.round(tw + size), bh = Math.round(size * 1.5);
+  g.save();
+  g.translate(cx, cy);
+  g.rotate(-0.06);
+  g.fillStyle = '#20242b';
+  g.fillRect(-bw / 2 - 1, -bh / 2 - 1, bw + 2, bh + 2);
+  g.fillStyle = '#fbf8ef';
+  g.fillRect(-bw / 2, -bh / 2, bw, bh);
+  kit.drawTracked(g, text, 0, Math.round(size * 0.36), { ...f, align: 'center' });
+  g.restore();
+}
+
+function paintPizza(g: Graphics, tr: Transform): void {
+  const img = decoPicture('pizza');
+  if (!img) return;
+  const s = tr.s;
+  const w = img.width * s, h = img.height * s;
+  g.imageSmoothingEnabled = s !== 1;
+  g.drawImage(img, Math.round(tr.ox + PIZZA_AT.x * s - w / 2), Math.round(tr.oy + (PIZZA_AT.top + 2) * s - h), Math.round(w), Math.round(h));
+  g.imageSmoothingEnabled = true;
+}
+
+/** A small bubble with a sad face over someone looking at the empty pot. */
+function paintSadBubble(g: Graphics, tr: Transform, f: Figure): void {
+  const s = tr.s;
+  const r = spriteRect(tr, f.person, f.pose, f.x, f.lift);
+  const w = Math.max(10, 20 * s), h = Math.max(8, 15 * s);
+  const x = r.x - w * 0.35, y = r.y - h - 2 * s;
+  roundRect(g, x, y, w, h, h * 0.35);
+  g.fillStyle = '#fbfbf7';
+  g.fill();
+  g.strokeStyle = '#2b2f36';
+  g.lineWidth = Math.max(1, 1.4 * s);
+  g.stroke();
+  g.fillStyle = '#2b2f36';
+  const e = Math.max(1, Math.round(2 * s));
+  g.fillRect(Math.round(x + w * 0.32 - e / 2), Math.round(y + h * 0.3), e, e);
+  g.fillRect(Math.round(x + w * 0.68 - e / 2), Math.round(y + h * 0.3), e, e);
+  g.beginPath();
+  g.arc(x + w / 2, y + h * 0.88, w * 0.18, Math.PI * 1.15, Math.PI * 1.85);
+  g.stroke();
+}
+
+const CONFETTI = ['#f2c14e', '#e85d75', '#4cc9f0', '#80ed99', '#c77dff', '#ff9f43'];
+
+/**
+ * Confetti over someone who just finished: drifting down while an animation
+ * plays (`t`), else some on the floor and some still in the air. Small
+ * pieces, no flash.
+ */
+export function paintConfetti(g: Graphics, tr: Transform, x: number, seed: number, t: number | null): void {
+  const r = rng(seed);
+  const s = tr.s;
+  const top = FLOOR - 175, span = 175;
+  for (let k = 0; k < 56; k++) {
+    const dx = (r() - 0.5) * 120, p0 = r(), w = r() < 0.5 ? 4 : 3, rest = r() < 0.4;
+    let y: number;
+    if (t !== null) y = top + ((p0 + t * (1 + (k % 3) * 0.3)) % 1) * span;
+    else y = rest ? FLOOR - 1 + Math.round(p0 * 6) : top + p0 * span * 0.85;
+    const sway = t !== null ? Math.sin((t + p0) * Math.PI * 4) * 4 : 0;
+    g.fillStyle = CONFETTI[k % CONFETTI.length]!;
+    g.fillRect(Math.round(tr.ox + (x + dx + sway) * s), Math.round(tr.oy + y * s), Math.max(1, Math.round(w * s)), Math.max(1, Math.round(3 * s)));
+  }
+}
+
+/** A sign on your glass door while you are on the phone: they wait. */
+function paintOnCall(g: Graphics, input: SceneInput, tr: Transform): void {
+  const { theme, kit } = input;
+  const s = tr.s;
+  const size = Math.max(8, Math.round(11 * Math.pow(s, 0.8)));
+  const f = { size, family: theme.fonts.sansBold, color: '#ffffff', ink: true };
+  const text = input.t(WORDS.onCallSign);
+  const w = kit.measureTracked(g, text, f) + size;
+  const cx = Math.round(tr.ox + (GLASS_DOOR.x + GLASS_DOOR.w / 2) * s), cy = Math.round(tr.oy + (GLASS_DOOR.y + 120) * s);
+  roundRect(g, Math.round(cx - w / 2), Math.round(cy - size * 0.8), Math.round(w), Math.round(size * 1.6), Math.round(size * 0.35));
+  g.fillStyle = '#c62828';
+  g.fill();
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = Math.max(1, Math.round(size / 10));
+  g.stroke();
+  kit.drawTracked(g, text, cx, Math.round(cy + size * 0.36), { ...f, align: 'center' });
 }

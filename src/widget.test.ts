@@ -175,8 +175,8 @@ test('the lightning: one flash per storm, inside the windows; none on the space 
   const inSky = skyBox('loft');
   const d = differing(still, flash);
   assert.ok(d.n > 0);
-  // Frame 3: the bolt, no room light; the rack's lights blink at the server rack.
-  assert.equal(d.count((x, y) => !inSky(x, y) && !(x > 1300 && x < 1380 && y > 195 && y < 275)), 0);
+  // Frame 3: the bolt, no room light; the rack's lights blink at the server rack, and you type at your desk.
+  assert.equal(d.count((x, y) => !inSky(x, y) && !(x > 1300 && x < 1380 && y > 195 && y < 275) && !(x > 1740 && y > 250)), 0);
 });
 
 // ---------- Animations ----------

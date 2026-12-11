@@ -8,6 +8,9 @@
  */
 import { skyOfCode, type Sky } from './weather.ts';
 import type { SessionView } from './types.ts';
+import { demoCoffee } from './coffee.ts';
+import { demoHome } from './home.ts';
+import { demoParty } from './party.ts';
 
 const MIN = 60_000;
 
@@ -61,4 +64,13 @@ export const DEMO_BRANCHES: Record<string, string> = {
 /** A few clouds over Madrid. */
 export function demoSky(now: number): Sky {
   return { ...skyOfCode(2), latitude: 40.4168, longitude: -3.7038, fetched: now - 5 * MIN };
+}
+
+/**
+ * The 0.2 sources for the sample office: you at your desk, two pipelines
+ * running (the rack blinks green), the coffee pot a little over half full,
+ * and the scripts session cheering, just finished.
+ */
+export function demoExtras(now: number): Record<string, unknown> {
+  return { 'office/home': demoHome(now), 'office/rack': { gitlab: { running: 2, failedAt: null }, runners: null }, 'office/coffee': demoCoffee(now), 'office/party': demoParty(now) };
 }

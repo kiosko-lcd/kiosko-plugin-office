@@ -113,16 +113,16 @@ test('the same people as on the widget: its choices in the data folder, read and
   const dir = mkdtempSync(join(tmpdir(), 'office-visit-'));
   try {
     const sessions = [sv('a'), sv('b')];
-    const free = assignPeople(sessions, [], { byProject: false, kept: {} });
-    // The widget gave `a` someone else than it would get by its id.
-    const other = (free.a! + 5) % 16;
+    const free = assignPeople(sessions, [], { byProject: false, kept: {}, reserved: 1 });
+    // The widget gave `a` someone else than it would get by its id (not you: person 1).
+    const other = (free.a! + 5) % 16 === 1 ? (free.a! + 6) % 16 : (free.a! + 5) % 16;
     const file = join(dir, 'staff.json');
     writeFileSync(file, JSON.stringify({ v: 1, sessions: { a: { p: other, seen: NOW } } }));
     const withStaff = (await prepare({ sessions, dataDir: dir }))!;
     const without = (await prepare({ sessions }))!;
     assert.ok(differ(frame(withStaff, 0), frame(without, 0)) > 200);
     // What the widget's layout gives with that choice is what the visit paints.
-    assert.equal(layoutOffice(sessions, { now: NOW, zombieMs: 15 * MIN, staff: { a: other } }).actors.find((x) => x.id === 'a')!.person, other);
+    assert.equal(layoutOffice(sessions, { now: NOW, zombieMs: 15 * MIN, staff: { a: other }, reserved: 1 }).actors.find((x) => x.id === 'a')!.person, other);
     assert.equal((await import('node:fs')).readFileSync(file, 'utf8'), JSON.stringify({ v: 1, sessions: { a: { p: other, seen: NOW } } }));
   } finally {
     rmSync(dir, { recursive: true, force: true });

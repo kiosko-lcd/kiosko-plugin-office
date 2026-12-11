@@ -9,8 +9,13 @@ Pictures (assets/)
   written for this plugin, then cut, scaled and reduced to a palette by
   scripts/prepare-art.py and scripts/prepare-deco.py. No other artwork was
   used. The decorations' pictures and prompts are in scripts/deco/.
+  The two poses added in 0.2 (on the phone and sitting, waiting; drawn
+  from the people's own sheets as references) and the pizza box were
+  generated the same way and cut by scripts/prepare-extra.py; their
+  sheets and prompts are in scripts/extra/.
   Everything else on screen (sky, clouds, rain, snow, fog, lightning,
-  confetti, papers and cups, labels) is drawn by the code.
+  confetti, papers and cups, labels, the coffee pot, the rack's lights,
+  the signs) is drawn by the code.
 
 Weather
   The weather in the windows comes from the Weather plugin

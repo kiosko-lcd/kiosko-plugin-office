@@ -1,6 +1,6 @@
 {
   "name": "kiosko-plugin-office",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Your AI agent sessions as office workers in pixel art: each one types at its desk, thinks, takes a coffee or slumps when it is stuck, and what needs you walks to your office door and queues there, the longest waiting closest. Interns for subagents, a different office each day of the week, lit by the sun at your place, with the real weather in its windows and decorations by date.",
   "type": "module",
   "license": "MIT",
@@ -42,7 +42,13 @@
       "source-deps"
     ],
     "optional": [
-      "weather/current"
+      "weather/current",
+      "calls/active",
+      "homeassistant/states",
+      "switchbot/devices",
+      "gitlab/merge-requests",
+      "runners/runners",
+      "usage/ccusage"
     ],
     "languages": [
       "en",

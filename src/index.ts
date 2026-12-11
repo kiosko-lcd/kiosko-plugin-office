@@ -21,12 +21,19 @@ import { DEMO_BRANCHES, demoSessions, demoSky } from './demo.ts';
 import { POSE, doorQueue, layoutOffice, shownSessions, type Layout, type Place, type Pose } from './layout.ts';
 import { clockElevation, nightOf, sunElevation, warmthOf } from './light.ts';
 import { PEOPLE, PERSON_LABELS, type Staff } from './people.ts';
-import { hitRects, isWide, needsOf, paintedWhole, paintScene, type LabelMode, type Leaver, type Light, type Motion, type SceneInput } from './scene.ts';
+import { extraPictures, hitRects, isWide, needsOf, paintedWhole, paintScene, type LabelMode, type Leaver, type Light, type Motion, type SceneInput } from './scene.ts';
 import { keptOf, loadStaff, saveStaff } from './store.ts';
 import { filterProjects, sessionsOf, zombieMsOf, type SessionView } from './types.ts';
 import { VERSION } from './version.ts';
 import { visitMotion, visitPlan, VISIT_FPS } from './visit.ts';
 import { asSky, NO_WEATHER, skyOf, type Sky } from './weather.ts';
+import { coffeePot, type CoffeeData } from './coffee.ts';
+import { coffeeSource, homeSource, partySource, rackSource } from './connect.ts';
+import { CALLS, HA, SWITCHBOT, youOf, type HomeData, type PresenceFrom } from './home.ts';
+import { cheering, pizzaTime, type PartyData } from './party.ts';
+import { GITLAB, rackStateOf, RUNNERS, type RackData, type RackFrom } from './rack.ts';
+import { USAGE } from './coffee.ts';
+import { demoExtras } from './demo.ts';
 
 const MIN = 60_000;
 
@@ -243,6 +250,137 @@ const officeOptions = t.object({
       'zh-Hans': '规则相同。两份列表都没有的模型，或没有模型，视为普通。',
     },
   }),
+  showYou: t.boolean({
+    default: true,
+    label: { en: 'You in your office', es: 'Tú en tu despacho', de: 'Du in deinem Büro', 'zh-Hant': '你在辦公室裡', 'zh-Hans': '你在办公室里' },
+    help: {
+      en: 'You at the desk of your glass office; on the phone with the door shut during a call (the Calls plugin), and out, the room dark, when you are not home (Home Assistant or SwitchBot). Off: an empty office, as before.',
+      es: 'Tú en la mesa de tu despacho de cristal; al teléfono y con la puerta cerrada durante una llamada (plugin Llamadas), y fuera, con la luz apagada, cuando no estás en casa (Home Assistant o SwitchBot). Apagado: el despacho vacío, como antes.',
+      de: 'Du am Schreibtisch deines Glasbüros; am Telefon bei geschlossener Tür während eines Anrufs (Anrufe-Plugin), und weg, das Licht aus, wenn du nicht zu Hause bist (Home Assistant oder SwitchBot). Aus: ein leeres Büro wie bisher.',
+      'zh-Hant': '你坐在玻璃辦公室的桌前；通話時（「通話」外掛）拿著電話、關上門；不在家時（Home Assistant 或 SwitchBot）辦公室熄燈、空無一人。關閉：辦公室和以前一樣空著。',
+      'zh-Hans': '你坐在玻璃办公室的桌前；通话时（“通话”插件）拿着电话、关上门；不在家时（Home Assistant 或 SwitchBot）办公室熄灯、空无一人。关闭：办公室和以前一样空着。',
+    },
+  }),
+  me: t.enum(PEOPLE, {
+    default: 'hoodie',
+    labels: PERSON_LABELS,
+    label: { en: 'Who you are', es: 'Quién eres tú', de: 'Wer du bist', 'zh-Hant': '你是誰', 'zh-Hans': '你是谁' },
+    help: { en: 'One of the sixteen people. No session gets that person while you are shown.', es: 'Una de las dieciséis personas. Mientras se te muestre, ninguna sesión tendrá esa persona.', de: 'Eine der sechzehn Personen. Solange du gezeigt wirst, bekommt keine Sitzung diese Person.', 'zh-Hant': '十六人中的一位。顯示你時，不會有工作階段使用這個人。', 'zh-Hans': '十六人中的一位。显示你时，不会有会话使用这个人。' },
+  }),
+  showCall: t.boolean({
+    default: true,
+    label: { en: 'On the phone during calls', es: 'Al teléfono durante las llamadas', de: 'Am Telefon während Anrufen', 'zh-Hant': '通話時講電話', 'zh-Hans': '通话时打电话' },
+    help: {
+      en: 'While an app holds your microphone (the Calls plugin), you are on the phone with a sign on the door, and those at your door wait patiently, no hands up.',
+      es: 'Mientras una aplicación tenga tu micrófono (plugin Llamadas), estás al teléfono con un cartel en la puerta, y los que esperan en tu puerta lo hacen con paciencia, sin levantar la mano.',
+      de: 'Solange eine App dein Mikrofon nutzt (Anrufe-Plugin), telefonierst du mit einem Schild an der Tür, und wer an deiner Tür wartet, wartet geduldig, ohne Hand oben.',
+      'zh-Hant': '有應用程式在用你的麥克風時（「通話」外掛），你在講電話、門上掛牌子，門口排隊的人會耐心等，不舉手。',
+      'zh-Hans': '有应用在用你的麦克风时（“通话”插件），你在打电话、门上挂牌子，门口排队的人会耐心等，不举手。',
+    },
+  }),
+  presence: t.enum(['auto', 'homeassistant', 'switchbot', 'off'] as const, {
+    default: 'auto',
+    label: { en: 'Whether you are home, from', es: 'Si estás en casa, según', de: 'Ob du zu Hause bist, laut', 'zh-Hant': '是否在家，依據', 'zh-Hans': '是否在家，依据' },
+    help: {
+      en: 'Out: your office empty and dark, and those waiting for you sit down. Automatic: Home Assistant if it says, else SwitchBot’s sensors. Neither installed: always in.',
+      es: 'Fuera: tu despacho vacío y a oscuras, y los que te esperan se sientan. Automático: Home Assistant si lo dice, si no los sensores de SwitchBot. Sin ninguno instalado: siempre dentro.',
+      de: 'Weg: dein Büro leer und dunkel, und wer auf dich wartet, setzt sich. Automatisch: Home Assistant, wenn es etwas sagt, sonst die SwitchBot-Sensoren. Keins installiert: immer da.',
+      'zh-Hant': '外出時：辦公室空著、熄燈，等你的人會坐下來等。自動：優先用 Home Assistant，否則用 SwitchBot 感測器。兩者都沒裝：永遠在。',
+      'zh-Hans': '外出时：办公室空着、熄灯，等你的人会坐下来等。自动：优先用 Home Assistant，否则用 SwitchBot 传感器。两者都没装：永远在。',
+    },
+    labels: {
+      auto: { en: 'Automatic', es: 'Automático', de: 'Automatisch', 'zh-Hant': '自動', 'zh-Hans': '自动' },
+      homeassistant: { en: 'Home Assistant', es: 'Home Assistant', de: 'Home Assistant', 'zh-Hant': 'Home Assistant', 'zh-Hans': 'Home Assistant' },
+      switchbot: { en: 'SwitchBot sensors', es: 'Sensores SwitchBot', de: 'SwitchBot-Sensoren', 'zh-Hant': 'SwitchBot 感測器', 'zh-Hans': 'SwitchBot 传感器' },
+      off: { en: 'Nothing: always in', es: 'Nada: siempre dentro', de: 'Nichts: immer da', 'zh-Hant': '不偵測：永遠在', 'zh-Hans': '不检测：永远在' },
+    },
+  }),
+  presenceFilter: t.filter({
+    advanced: true,
+    label: { en: 'Your presence sensors', es: 'Tus sensores de presencia', de: 'Deine Anwesenheitssensoren', 'zh-Hant': '你的在場感測器', 'zh-Hans': '你的人在传感器' },
+    help: {
+      en: 'Names or ids, comma-separated, with * and !: person.alex, binary_sensor.study_occupancy, Study. Empty: every person in Home Assistant (home if any is), every SwitchBot motion or presence sensor.',
+      es: 'Nombres o ids, separados por comas, con * y !: person.alex, binary_sensor.despacho_ocupacion, Despacho. Vacío: todas las personas de Home Assistant (en casa si alguna lo está), todos los sensores de movimiento o presencia SwitchBot.',
+      de: 'Namen oder IDs, durch Kommas getrennt, mit * und !: person.alex, binary_sensor.arbeitszimmer_belegung, Arbeitszimmer. Leer: alle Personen in Home Assistant (zu Hause, wenn eine es ist), alle Bewegungs- oder Anwesenheitssensoren von SwitchBot.',
+      'zh-Hant': '名稱或 id，以逗號分隔，可用 * 和 !：person.alex、binary_sensor.study_occupancy、Study。留空：Home Assistant 的所有人員（有人在家即算在家）、所有 SwitchBot 動作或在場感測器。',
+      'zh-Hans': '名称或 id，用逗号分隔，支持 * 和 !：person.alex、binary_sensor.study_occupancy、Study。留空：Home Assistant 的所有人员（有人在家即算在家）、所有 SwitchBot 运动或人在传感器。',
+    },
+  }),
+  awayAfterMs: t.duration({
+    default: 30 * MIN,
+    min: 5 * MIN,
+    max: 8 * 60 * MIN,
+    advanced: true,
+    label: { en: 'Out after no motion for', es: 'Fuera tras no ver a nadie durante', de: 'Weg nach keiner Bewegung seit', 'zh-Hant': '多久沒偵測到動作就算外出', 'zh-Hans': '多久没检测到动作就算外出' },
+    help: { en: 'SwitchBot’s sensors only: how long they see no one before you count as out.', es: 'Solo con los sensores SwitchBot: cuánto tiempo sin ver a nadie antes de contarte como fuera.', de: 'Nur bei SwitchBot-Sensoren: wie lange sie niemanden sehen, bis du als weg giltst.', 'zh-Hant': '僅適用 SwitchBot 感測器：多久沒看到人才算你外出。', 'zh-Hans': '仅适用 SwitchBot 传感器：多久没看到人才算你外出。' },
+  }),
+  rack: t.enum(['auto', 'gitlab', 'runners', 'off'] as const, {
+    default: 'auto',
+    label: { en: 'The server rack shows', es: 'El rack de servidores muestra', de: 'Das Server-Rack zeigt', 'zh-Hant': '伺服器機櫃顯示', 'zh-Hans': '服务器机柜显示' },
+    help: {
+      en: 'Its lights blink green while your pipelines run, stay red a while when one fails and are off when nothing runs. Automatic: GitLab and your runners, whichever is installed. Off, or neither installed: some lights blinking now and then.',
+      es: 'Sus luces parpadean en verde mientras corren tus pipelines, se quedan en rojo un rato cuando falla uno y se apagan cuando no corre nada. Automático: GitLab y tus runners, lo que esté instalado. Apagado, o sin ninguno: algunas luces parpadean de vez en cuando.',
+      de: 'Seine Lichter blinken grün, solange deine Pipelines laufen, bleiben eine Weile rot, wenn eine fehlschlägt, und sind aus, wenn nichts läuft. Automatisch: GitLab und deine Runner, was installiert ist. Aus, oder keins installiert: ab und zu blinken ein paar Lichter.',
+      'zh-Hant': '管線執行時燈號閃綠燈，有管線失敗時亮紅燈一段時間，沒有東西執行時熄燈。自動：GitLab 和你的 Runner，裝了哪個用哪個。關閉或都沒裝：偶爾閃幾個燈。',
+      'zh-Hans': '流水线运行时灯闪绿色，有流水线失败时亮红灯一段时间，没有东西运行时熄灯。自动：GitLab 和你的 Runner，装了哪个用哪个。关闭或都没装：偶尔闪几个灯。',
+    },
+    labels: {
+      auto: { en: 'Your pipelines (automatic)', es: 'Tus pipelines (automático)', de: 'Deine Pipelines (automatisch)', 'zh-Hant': '你的管線（自動）', 'zh-Hans': '你的流水线（自动）' },
+      gitlab: { en: 'GitLab’s pipelines', es: 'Los pipelines de GitLab', de: 'Die Pipelines von GitLab', 'zh-Hant': 'GitLab 管線', 'zh-Hans': 'GitLab 流水线' },
+      runners: { en: 'Your runners’ jobs', es: 'Los trabajos de tus runners', de: 'Die Jobs deiner Runner', 'zh-Hant': '你的 Runner 作業', 'zh-Hans': '你的 Runner 作业' },
+      off: { en: 'Nothing (decoration)', es: 'Nada (decoración)', de: 'Nichts (Dekoration)', 'zh-Hant': '不顯示（裝飾）', 'zh-Hans': '不显示（装饰）' },
+    },
+  }),
+  rackRedMs: t.duration({
+    default: 15 * MIN,
+    min: MIN,
+    max: 4 * 60 * MIN,
+    advanced: true,
+    label: { en: 'Red after a failure for', es: 'En rojo tras un fallo durante', de: 'Rot nach einem Fehler für', 'zh-Hant': '失敗後亮紅燈多久', 'zh-Hans': '失败后亮红灯多久' },
+  }),
+  showCoffee: t.boolean({
+    default: true,
+    label: { en: 'The coffee pot is your AI allowance', es: 'La cafetera es tu cupo de IA', de: 'Die Kaffeekanne ist dein KI-Kontingent', 'zh-Hant': '咖啡壺代表你的 AI 額度', 'zh-Hans': '咖啡壶代表你的 AI 额度' },
+    help: {
+      en: 'The pot empties as your Claude limit (the Usage plugin) runs out; near it, someone at the coffee corner looks at it sadly; past it, a “No coffee” sign. It fills again when the limit renews.',
+      es: 'La cafetera se vacía a medida que se gasta tu límite de Claude (plugin Uso); cerca del límite, alguien en el rincón del café la mira con pena; pasado, un cartel de «Sin café». Se vuelve a llenar cuando se renueva.',
+      de: 'Die Kanne leert sich, während dein Claude-Limit (Nutzungs-Plugin) aufgebraucht wird; kurz davor schaut jemand in der Kaffeeecke traurig hin; danach ein Schild „Kein Kaffee“. Sie füllt sich wieder, wenn das Limit erneuert wird.',
+      'zh-Hant': '咖啡壺隨你的 Claude 限額（「用量」外掛）用掉而變空；快用完時，咖啡角的人會難過地看著它；超過後掛上「沒咖啡了」的牌子。限額重置後會再裝滿。',
+      'zh-Hans': '咖啡壶随你的 Claude 限额（“用量”插件）用掉而变空；快用完时，咖啡角的人会难过地看着它；超过后挂上“没咖啡了”的牌子。限额重置后会再装满。',
+    },
+  }),
+  coffeeLowAt: t.integer({
+    default: 85,
+    min: 50,
+    max: 99,
+    unit: '%',
+    advanced: true,
+    label: { en: 'Nearly out of coffee at', es: 'Casi sin café al', de: 'Fast kein Kaffee mehr bei', 'zh-Hant': '快沒咖啡的門檻', 'zh-Hans': '快没咖啡的门槛' },
+  }),
+  showParty: t.boolean({
+    default: true,
+    label: { en: 'Celebrations', es: 'Celebraciones', de: 'Feiern', 'zh-Hant': '慶祝', 'zh-Hans': '庆祝' },
+    help: {
+      en: 'A session that finishes its work (ready after working a while) or opens a pull request cheers under some confetti for two minutes: small pieces drifting down, no flashes.',
+      es: 'Una sesión que termina su trabajo (lista tras trabajar un rato) o abre una pull request lo celebra con confeti durante dos minutos: trocitos que caen despacio, sin destellos.',
+      de: 'Eine Sitzung, die ihre Arbeit beendet (bereit, nachdem sie eine Weile gearbeitet hat) oder einen Pull Request öffnet, jubelt zwei Minuten lang unter Konfetti: kleine Schnipsel, die langsam fallen, kein Blitzen.',
+      'zh-Hant': '工作階段完成工作（工作一陣子後變成就緒）或開了 PR 時，會在彩帶中歡呼兩分鐘：小紙片慢慢飄落，不會閃爍。',
+      'zh-Hans': '会话完成工作（工作一阵子后变为就绪）或开了 PR 时，会在彩纸中欢呼两分钟：小纸片慢慢飘落，不会闪烁。',
+    },
+  }),
+  pizzaAfter: t.integer({
+    default: 15,
+    min: 0,
+    max: 500,
+    label: { en: 'Friday pizza after this many sessions', es: 'Pizza el viernes tras tantas sesiones', de: 'Freitagspizza ab so vielen Sitzungen', 'zh-Hant': '週五披薩所需的工作階段數', 'zh-Hans': '周五披萨所需的会话数' },
+    help: {
+      en: 'On Friday from 3 pm, a box of pizza on the meeting table if this many sessions finished their work this week. 0: never.',
+      es: 'El viernes desde las 15:00, una caja de pizza en la mesa de reuniones si esta semana han terminado su trabajo tantas sesiones. 0: nunca.',
+      de: 'Freitags ab 15 Uhr eine Pizzaschachtel auf dem Besprechungstisch, wenn diese Woche so viele Sitzungen ihre Arbeit beendet haben. 0: nie.',
+      'zh-Hant': '週五下午 3 點起，若本週有這麼多個工作階段完成工作，會議桌上會出現一盒披薩。0：永不。',
+      'zh-Hans': '周五下午 3 点起，若本周有这么多会话完成工作，会议桌上会出现一盒披萨。0：从不。',
+    },
+  }),
   decorations: t.enum(['auto', 'off', 'christmas', 'halloween', 'newyear'] as const, {
     label: { en: 'Decorations', es: 'Decoración', de: 'Dekoration', 'zh-Hant': '節日裝飾', 'zh-Hans': '节日装饰' },
     help: {
@@ -298,6 +436,25 @@ export interface OfficeData {
 }
 
 const SKY = 'office/sky';
+const HOME = 'office/home';
+const RACK_SOURCE = 'office/rack';
+const COFFEE = 'office/coffee';
+const PARTY = 'office/party';
+/** What the widget and the visit read. */
+const SOURCES = ['agents/sessions', SKY, HOME, RACK_SOURCE, COFFEE, PARTY];
+
+/** What 0.2 adds to a frame: you, the rack, the coffee pot, celebrations and the pizza, from the sources and the options. */
+export function extrasOf(o: OfficeOptions, sources: Record<string, unknown>, now: number) {
+  const you = youOf(sources[HOME] as Partial<HomeData> | undefined, { showYou: o.showYou, showCall: o.showCall, presence: o.presence as PresenceFrom, presenceFilter: o.presenceFilter, awayAfterMs: o.awayAfterMs }, now);
+  const party = o.showParty ? (sources[PARTY] as Partial<PartyData> | undefined) : undefined;
+  return {
+    you: you ? { ...you, person: Math.max(0, PEOPLE.indexOf(o.me as (typeof PEOPLE)[number])) } : null,
+    rack: rackStateOf(sources[RACK_SOURCE] as Partial<RackData> | undefined, o.rack as RackFrom, o.rackRedMs, now),
+    coffee: coffeePot(sources[COFFEE] as Partial<CoffeeData> | null | undefined, o.showCoffee, o.coffeeLowAt),
+    cheer: party ? cheering(party, now) : [],
+    pizza: o.showParty && pizzaTime(sources[PARTY] as Partial<PartyData> | undefined, o.pizzaAfter, now),
+  };
+}
 
 export function styleFor(o: Pick<OfficeOptions, 'office'>, now: number): Style {
   return o.office === 'weekday' ? styleOfDay(now) : o.office;
@@ -329,7 +486,8 @@ function officeSessions(sources: Record<string, unknown>, o: OfficeOptions): Ses
 }
 
 function layoutFor(sources: Record<string, unknown>, o: OfficeOptions, now: number, staff: Staff | undefined): Layout {
-  return layoutOffice(officeSessions(sources, o), { now, zombieMs: zombieMsOf(sources), agents: agentsOf(o), groupBy: o.groupBy, byProject: o.personByProject, staff: staff ?? {}, interns: o.showInterns, ranks: ranksOf(o) });
+  const x = extrasOf(o, sources, now);
+  return layoutOffice(officeSessions(sources, o), { now, zombieMs: zombieMsOf(sources), agents: agentsOf(o), groupBy: o.groupBy, byProject: o.personByProject, staff: staff ?? {}, interns: o.showInterns, ranks: ranksOf(o), you: x.you?.state ?? null, reserved: x.you ? x.you.person : null, cheer: x.cheer });
 }
 
 /** The animation being painted, as the scene takes it. */
@@ -339,6 +497,7 @@ export function motionOf(a: AnimationFrame | undefined): Motion | undefined {
   if (p.kind === 'walk') return { kind: 'walk', t: a.t, from: p.from ?? {}, gone: p.gone ?? [] };
   if (p.kind === 'storm') return { kind: 'storm', t: a.t, i: a.i, seed: p.seed ?? 1 };
   if (p.kind === 'work') return { kind: 'work', t: a.t, i: a.i };
+  if (p.kind === 'party') return { kind: 'party', t: a.t, i: a.i };
   return undefined;
 }
 
@@ -370,7 +529,8 @@ export function frameInput(c: FrameContext): SceneInput {
   const o = c.options;
   const sessions = officeSessions(c.sources, o);
   const zombieMs = zombieMsOf(c.sources);
-  const layout = layoutOffice(sessions, { now: c.now, zombieMs, agents: agentsOf(o), groupBy: o.groupBy, byProject: o.personByProject, staff: c.data?.staff ?? {}, interns: o.showInterns, ranks: ranksOf(o) });
+  const layout = layoutFor(c.sources, o, c.now, c.data?.staff);
+  const x = extrasOf(o, c.sources, c.now);
   const queue = doorQueue(sessions, { now: c.now, zombieMs, agents: agentsOf(o) });
   const look = lookOfFrame(o, c.sources, c.now, c.location);
   return {
@@ -381,7 +541,12 @@ export function frameInput(c: FrameContext): SceneInput {
     sky: look.sky,
     paintSky: look.paintSky,
     labels: o.labels as LabelMode,
-    you: o.you,
+    youName: o.you,
+    you: x.you,
+    rack: x.rack,
+    coffee: x.coffee,
+    cheer: x.cheer,
+    pizza: x.pizza,
     agents: agentsOf(o),
     branches: c.data?.branches ?? {},
     now: c.now,
@@ -418,7 +583,7 @@ function sceneInput(ctx: RenderLike): SceneInput {
 /** The pictures the office needs for a frame with these options, sources and data, at any size (the decorations' are apart). */
 function needsFor(o: OfficeOptions, sources: Record<string, unknown>, data: OfficeData | undefined, now: number, location: Location | undefined): Needs {
   const look = lookOfFrame(o, sources, now, location);
-  return needsOf({ ...look, layout: layoutFor(sources, o, now, data?.staff) });
+  return needsOf({ ...look, layout: layoutFor(sources, o, now, data?.staff), you: extrasOf(o, sources, now).you });
 }
 
 const isView = (v: unknown): v is { id: string } => !!v && typeof (v as { id?: unknown }).id === 'string';
@@ -494,12 +659,13 @@ export const office = defineWidget({
   chrome: 'bare',
   size: { min: { w: 160, h: 160 }, preferred: { w: 1920, h: 462 } },
   options: officeOptions,
-  sources: ['agents/sessions', SKY, 'office/types'],
+  sources: [...SOURCES, 'office/types'],
   // Light changes slowly, waits are counted in minutes; while its pictures are being decoded, again soon.
   redraw: ({ options, now }: { options: unknown; now: number }) => {
     const o = options as OfficeOptions;
     // Not before a frame lacked something (render starts decoding what it lacks).
     const ready = paintedWhole() && decoReady(picturesOf(decorationsFor(o.decorations, now)));
+    // Nothing else here: the confetti and the rack's lights move only in animations (none when isolated), never by redrawing.
     return ready ? 'minute' : { everyMs: 500 };
   },
   intervalMs: 30_000,
@@ -511,7 +677,7 @@ export const office = defineWidget({
     const staff = layoutFor(sources, o, now, keptOf(stored)).staff;
     // The editor's previews paint on this thread: the pictures they need ready for them (only those).
     await preloadArt(canvas, needsFor(o, sources, { staff, branches: {} }, now, location));
-    await preloadDeco(canvas, picturesOf(decorationsFor(o.decorations, now)));
+    await preloadDeco(canvas, extraPictures({ seasons: decorationsFor(o.decorations, now), pizza: extrasOf(o, sources, now).pizza }));
     try {
       saveStaff(file, stored, staff, now);
     } catch {
@@ -528,10 +694,15 @@ export const office = defineWidget({
   animation({ trigger, options, sources, data, now, prev, rnd }) {
     const o = options as OfficeOptions;
     const after = layoutFor(sources, o, now, (data as OfficeData | undefined)?.staff);
+    const x = extrasOf(o, sources, now);
     if (trigger === 'data') {
       if (!prev) return null;
       const before = layoutFor(prev.sources, o, now, (prev.data as OfficeData | undefined)?.staff ?? (data as OfficeData | undefined)?.staff);
-      return walkPlan(before, after);
+      const walk = walkPlan(before, after);
+      // Someone new cheering: the confetti falls (along with the walk to the coffee corner, if there is one).
+      const had = new Set(extrasOf(o, prev.sources, now).cheer);
+      if (walk || !x.cheer.some((id) => !had.has(id))) return walk;
+      return { id: 'party', frames: Math.round(2.5 * WALK_FPS) + 1, fps: WALK_FPS, params: { kind: 'party' } };
     }
     const style = styleFor(o, now);
     const sky = o.showWeather ? asSky(sources[SKY]) : NO_WEATHER;
@@ -541,7 +712,8 @@ export const office = defineWidget({
     }
     const typing = after.actors.some((a) => a.pose === POSE.typing);
     const falling = outside && (sky.rain > 0 || sky.snow > 0);
-    if (!typing && !falling) return null;
+    // The rack blinking for running pipelines, confetti still falling: the same little loop.
+    if (!typing && !falling && x.rack !== 'running' && !x.cheer.length) return null;
     return { id: 'work', frames: 3 * WORK_FPS + 1, fps: WORK_FPS, params: { kind: 'work' } };
   },
   viewMs: 20_000,
@@ -573,7 +745,7 @@ export const office = defineWidget({
     paintScene(g, ctx.box, input);
   },
   demo: ({ now, locale }) => ({
-    sources: { 'agents/sessions': { sessions: demoSessions(now, locale), zombieMs: 15 * MIN }, [SKY]: demoSky(now), 'office/types': { types: ['agy', 'claude', 'codex'] } },
+    sources: { 'agents/sessions': { sessions: demoSessions(now, locale), zombieMs: 15 * MIN }, [SKY]: demoSky(now), 'office/types': { types: ['agy', 'claude', 'codex'] }, ...demoExtras(now) },
     data: { staff: {}, branches: DEMO_BRANCHES },
   }),
 });
@@ -613,7 +785,7 @@ export const visit = defineInterlude({
   },
   icon: 'building-2',
   options: visitOptions,
-  sources: ['agents/sessions', SKY],
+  sources: SOURCES,
   fps: VISIT_FPS,
   preview: { video: 'docs/visit.webm', poster: 'docs/visit.jpg' },
   async prepare(ctx) {
@@ -627,7 +799,7 @@ export const visit = defineInterlude({
     const branches = o.labels === 'branch' ? await readBranches(shown.map((s) => s.repo ?? s.cwd ?? ''), ctx.now) : {};
     const input = frameInput({ options: o, sources: ctx.sources, data: { staff, branches }, now: ctx.now, location: ctx.location, theme: ctx.theme, kit, t: ctx.t, plural: ctx.plural, fmt: ctx.fmt });
     await preloadArt(ctx.canvas, needsOf(input));
-    await preloadDeco(ctx.canvas, picturesOf(input.seasons));
+    await preloadDeco(ctx.canvas, extraPictures(input));
     const outside = input.style !== 'space' && input.paintSky;
     const plan = visitPlan({ storm: outside && o.showLightning && input.sky.storm, seed: ctx.seed });
     const box = { x: 0, y: 0, w: ctx.width, h: ctx.height };
@@ -661,7 +833,7 @@ export default definePlugin({
   author: 'Kiosko',
   license: 'MIT',
   icon: 'building-2',
-  permissions: { exec: ['git'], sources: ['agents/sessions', 'weather/current'] },
+  permissions: { exec: ['git'], sources: ['agents/sessions', 'weather/current', CALLS, HA, SWITCHBOT, GITLAB, RUNNERS, USAGE] },
   // Measured: `kiosko plugins check --resources` 29.6 MB settled (peak 34.7); in a sandbox of Kiosko
   // 0.2.29, run isolated with real sessions on a 1920×462 bar and a 320×240, its process holds 172 MB
   // (peak 187) against 147 MB (peak 162) of a plugin that paints a line of text: some 25 MB more. With
@@ -683,8 +855,8 @@ export default definePlugin({
   },
   // Its sources read other sources (Kiosko 0.2.24 and later).
   requires: ['agents/sessions', 'source-deps'],
-  optional: ['weather/current'],
-  sources: [skySource, typesSource],
+  optional: ['weather/current', CALLS, HA, SWITCHBOT, GITLAB, RUNNERS, USAGE],
+  sources: [skySource, typesSource, homeSource, rackSource, coffeeSource, partySource],
   widgets: [office],
   interludes: [visit],
   templates: [

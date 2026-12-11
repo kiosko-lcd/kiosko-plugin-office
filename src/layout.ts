@@ -50,10 +50,19 @@ export const RACK = { x: 1314, y: 204, w: 58, h: 62 } as const;
 /** Your name plate, on the glass office. */
 export const PLATE = { x: 1752, y: 120 } as const;
 
-export const POSE = { typing: 0, thinking: 1, paper: 2, hand: 3, coffee: 4, slumped: 5 } as const;
+export const POSE = { typing: 0, thinking: 1, paper: 2, hand: 3, coffee: 4, slumped: 5, phone: 6, seated: 7 } as const;
 export type Pose = (typeof POSE)[keyof typeof POSE];
 /** Poses that sit (the person brings their chair). */
-export const SITTING: ReadonlySet<number> = new Set([POSE.typing, POSE.thinking, POSE.slumped]);
+export const SITTING: ReadonlySet<number> = new Set([POSE.typing, POSE.thinking, POSE.slumped, POSE.phone, POSE.seated]);
+/** Your seat in your glass office: the chair behind its desk (you face the desk, to the left). */
+export const BOSS = { x: 1806 } as const;
+/** Where the coffee pot is, on the coffee corner's counter: under the espresso machine. */
+export const POT = { x: 50, bottom: 311 } as const;
+/** Your glass office's room (its lights), and the glass door. */
+export const GLASS = { x: 1676, y: 92, w: 244, h: 296 } as const;
+export const GLASS_DOOR = { x: 1596, y: 168, w: 74, h: 216 } as const;
+/** The meeting table: where Friday's pizza goes (its left end, clear of the two seats' people as far as it can). */
+export const PIZZA_AT = { x: 1166, top: 327 } as const;
 
 export type Activity = 'typing' | 'thinking' | 'stuck' | 'permission' | 'question' | 'waiting' | 'done' | 'new';
 export type Place = 'desk' | 'door' | 'coffee';
@@ -197,6 +206,12 @@ export interface LayoutOptions {
   interns?: boolean;
   /** Ranks by model: the lists of patterns, or none (everyone normal). */
   ranks?: { senior: readonly string[]; junior: readonly string[] } | null;
+  /** You: on a call, the queue waits patiently (no hands up); out, it waits sitting down. */
+  you?: 'in' | 'call' | 'out' | null;
+  /** Your person: nobody else gets it (unless their kind of agent may have only that one). */
+  reserved?: number | null;
+  /** Sessions cheering now: those on a break cheer with a hand up. */
+  cheer?: readonly string[];
 }
 
 /** The sessions the office shows: not those of a kind of agent the user hid. */
@@ -240,11 +255,19 @@ export function seatOrder(sessions: readonly SessionView[], o: Pick<LayoutOption
 export function layoutOffice(sessions: readonly SessionView[], o: LayoutOptions): Layout {
   const agents = o.agents ?? [];
   const shown = shownSessions(sessions, agents);
-  const staff = assignPeople(shown, agents, { byProject: !!o.byProject, kept: o.staff ?? {} });
+  const reserved = typeof o.reserved === 'number' ? o.reserved : null;
+  const staff = assignPeople(shown, agents, { byProject: !!o.byProject, kept: o.staff ?? {}, ...(reserved !== null ? { reserved } : {}) });
   const activity = new Map(shown.map((s) => [s.session_id, activityOf(s, o.now, o.zombieMs)]));
+  const cheer = new Set(o.cheer ?? []);
+  const poseOf = (a: Activity, place: Place, id: string): Pose => {
+    if (place === 'door' && o.you === 'out') return POSE.seated;
+    if (place === 'door' && o.you === 'call' && POSE_OF[a] === POSE.hand) return POSE.coffee;
+    if (place === 'coffee' && cheer.has(id)) return POSE.hand;
+    return POSE_OF[a];
+  };
   const make = (s: SessionView, place: Place, slot: number, x: number): Actor => {
     const a = activity.get(s.session_id)!;
-    return { id: s.session_id, session: s, type: typeOf(s.provider), activity: a, place, slot, x, pose: POSE_OF[a], person: staff[s.session_id] ?? 0, claim: claims(a), rank: o.ranks ? rankOf(s, o.ranks) : 'normal' };
+    return { id: s.session_id, session: s, type: typeOf(s.provider), activity: a, place, slot, x, pose: poseOf(a, place, s.session_id), person: staff[s.session_id] ?? 0, claim: claims(a), rank: o.ranks ? rankOf(s, o.ranks) : 'normal' };
   };
   const actors: Actor[] = [];
   const overflow: Record<Place, number> = { desk: 0, door: 0, coffee: 0 };
@@ -276,7 +299,7 @@ export function layoutOffice(sessions: readonly SessionView[], o: LayoutOptions)
       if (a.place !== 'desk') continue;
       const n = subagentsOf(a.session);
       if (!n) continue;
-      const taken = new Set([a.person]);
+      const taken = new Set([a.person, ...(reserved !== null ? [reserved] : [])]);
       const spots = internSpots(a.slot);
       for (let k = 0; k < Math.min(n, spots.length); k++) {
         const start = hashString(`${a.id}~${k}`) % PEOPLE.length;

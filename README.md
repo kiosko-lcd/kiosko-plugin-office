@@ -1,6 +1,6 @@
 # kiosko-plugin-office
 
-Your AI agent sessions as office workers in pixel art: what needs you queues at your door. Seven offices, the sun and the weather of your place in the windows.
+Your AI agent sessions as office workers in pixel art: what needs you queues at your door. Seven offices, the sun and the weather of your place in the windows. From 0.2, the office knows about your house and your work too: you at your desk (on the phone during a call, out when you are not home), the server rack blinking with your pipelines, the coffee pot with your AI quota, and a cheer when a session finishes well.
 
 A plugin for [Kiosko](https://github.com/kiosko-lcd/kiosko), the widget mosaic for small USB LCD panels.
 
@@ -21,12 +21,20 @@ npm install --prefix ~/.config/kiosko/plugins kiosko-plugin-office
 - The `agents/sessions` source from [kiosko-plugin-agents](../kiosko-plugin-agents) (each session is a person).
 - Optional: `weather/current` from [kiosko-plugin-weather](../kiosko-plugin-weather) for the weather in the windows.
 - Optional: your place in Kiosko's Settings, for the sun (without it, the weather reading's place, else the clock).
+- Optional, each one for one thing (without the plugin, that thing is simply not shown):
+  - `calls/active` from [kiosko-plugin-calls](../kiosko-plugin-calls): you on the phone.
+  - `homeassistant/states` from [kiosko-plugin-homeassistant](../kiosko-plugin-homeassistant), or `switchbot/devices` from [kiosko-plugin-switchbot](../kiosko-plugin-switchbot): whether you are home.
+  - `gitlab/merge-requests` from [kiosko-plugin-gitlab](../kiosko-plugin-gitlab), or `runners/runners` from [kiosko-plugin-runners](../kiosko-plugin-runners): the rack and your pipelines.
+  - `usage/ccusage` from [kiosko-plugin-usage](../kiosko-plugin-usage): the coffee pot.
+  - The pull requests of the celebrations need kiosko-plugin-agents 0.4.0 (the `pr` field of a session).
 
 ## What it does on your machine
 
 - **Runs**: `git` (`git branch --show-current` in your sessions' folders, once a minute at most, and only when the labels show branches).
-- **Reads** the sources `agents/sessions` and `weather/current` (declared in `permissions.sources`). It asks nothing of the network itself.
+- **Reads** the sources `agents/sessions` and `weather/current`, and, when their plugins are installed, `calls/active`, `homeassistant/states`, `switchbot/devices`, `gitlab/merge-requests`, `runners/runners` and `usage/ccusage` (all declared in `permissions.sources`; all but the first optional). Only what each one already reads; it asks nothing of the network itself, and of Home Assistant only the people, trackers and presence or motion sensors, of SwitchBot only the motion and presence sensors.
 - **Writes** `staff.json` in its own data folder: which person sits for which session, so a session keeps its person across restarts (forgotten a day after the session ends). The visit only reads it.
+- **Writes** `week.json` in its own data folder: how many sessions finished their work this week (their ids only, for the pizza on Friday; a new week starts it again).
+- Its own sources `office/home`, `office/rack`, `office/coffee` and `office/party` turn those readings into what the office needs (in, on a call or out; running, failed or idle; how full the pot is; who is cheering). They are read again soon after the sources they read change, and run only while an office is shown: while it is, the plugins they read keep theirs running (the usage plugin's `ccusage`, say), as they would on a tile of their own.
 
 ## Widget
 
@@ -60,13 +68,36 @@ Every session is a person in an office seen from the side, the bar of 1920×462 
 - **Ranks by model**: a session on a big model (Opus, Fable, a "pro"…) wears a discreet gold halo (senior); one on a small or local model (Haiku, a "mini" or "nano", Ollama, a `qwen2.5-coder:7b`…) a trainee's green lanyard (junior); the rest (Sonnet, Flash… and a model no list names, or none), nothing. Never by size: small people are the interns. If the model changes mid-session, so does the badge. The card says the model. The lists of patterns are options.
 - Labels and the card use the theme's colours; each kind of agent has a colour of its own for its badge.
 
+#### You, your house and your work (0.2)
+
+![You on a call](docs/you-call.png)
+
+- **You in your glass office**, at the desk on the right, behind the «You» plate: one of the sixteen people (`me`; the hoodie by default), who then never sits for a session. While an app holds your microphone (the Calls plugin), **you are on the phone**, the door shut with an «On a call» sign, and those at your door wait patiently: no raised hand, a coffee instead of a sheet held up.
+- **Out**: when Home Assistant (a `person` not home, or your presence sensors off) or SwitchBot (no motion for `awayAfterMs`) says you are not home, your office is empty and dark, the plate says «out», and those waiting for you sit down by the door. Neither installed: you are always in. A call always wins.
+
+![You are out](docs/you-out.png)
+
+- **The rack is your pipelines** (GitLab's merge requests or your runners): green lights blinking while one runs, steady red for `rackRedMs` after one fails, off when nothing runs. Without either plugin, the rack is decor as before (some lights blinking now and then).
+
+![Pipelines running](docs/rack-running.png) ![A pipeline failed](docs/rack-failed.png)
+
+- **The coffee pot is your AI quota** (the Usage plugin, Claude's windows or your spending cap): it empties as you get near the limit; from `coffeeLowAt` someone at the coffee corner turns to look at it sadly, a sad face over them; past the limit, a «No coffee» sign. It fills again when the limit renews.
+
+![The pot almost empty](docs/coffee-low.png) ![No coffee](docs/coffee-out.png)
+
+- **Celebrations**: a session that finishes its work (ready after working at least two minutes) or opens a pull request cheers with a hand up under some confetti for two minutes: small pieces drifting down slowly, no flashes (WCAG 2.3.1). On Friday from 3 pm, if `pizzaAfter` sessions finished their work this week, **a box of pizza** on the meeting table.
+
+![Celebration](docs/party.png) ![Pizza on Friday](docs/pizza.png)
+
+Every one of them can be turned off, and none costs anything while its plugin isn't there. Where Kiosko runs the office in a process of its own (third-party plugins, isolated), the widget is repainted but not animated: the confetti and the rack's lights are still then, and the visit plays them.
+
 Interns, papers, cups and ranks need the sessions to say how many subagents, how many tokens, what cost and which model: the fields `subagents` (a count, or a list), `tokens`, `cost` (US dollars) and `model` of a session record, all optional. [kiosko-plugin-agents](../kiosko-plugin-agents) gives them from 0.4.0, for the kinds of agent whose logs say so; never for one that doesn't, and then they don't show. The branch it doesn't give: with labels by branch, the office asks git.
 
 ![Interns, papers and cups](docs/interns.png)
 
 ![Ranks by model](docs/ranks.png)
 
-Uses: `agents/sessions`, `office/sky` (its own, from `weather/current`), `office/types`.
+Uses: `agents/sessions`, `office/sky` (its own, from `weather/current`), `office/types`, and its own `office/home`, `office/rack`, `office/coffee`, `office/party`.
 
 | Option | Type | Default | |
 |---|---|---|---|
@@ -74,6 +105,18 @@ Uses: `agents/sessions`, `office/sky` (its own, from `weather/current`), `office
 | `labels` | `agent` \| `branch` \| `state` \| `none` | `"agent"` | Labels. The project over each head and under it the agent, the branch or what it is doing; none for privacy. Whoever is at your door always says what they want and for how long. |
 | `groupBy` | `type` \| `project` \| `none` | `"type"` | Side by side at the desks: the same kind of agent, the same project, or as they arrive. |
 | `you` | text | `""` | Name on your office. Empty: "You". |
+| `showYou` | boolean | `true` | You at the desk of your glass office, on the phone during a call, out when you are not home. Off: an empty office, as before. |
+| `me` | one of the sixteen | `"hoodie"` | Who you are: that person sits at your desk and never for a session. |
+| `showCall` | boolean | `true` | On the phone, with a sign on the door, while an app holds your microphone (the Calls plugin). |
+| `presence` | `auto` \| `homeassistant` \| `switchbot` \| `off` | `"auto"` | Whether you are home. Automatic: Home Assistant if it says, else SwitchBot. Off, or neither installed: always in. |
+| `presenceFilter` | list | `""` | Your presence sensors: names or ids with `*` and `!`. Empty: every person in Home Assistant (home if any is), every SwitchBot motion or presence sensor. |
+| `awayAfterMs` | duration | 30 min | With SwitchBot: out after this long without motion (5 min to 8 h). |
+| `rack` | `auto` \| `gitlab` \| `runners` \| `off` | `"auto"` | Where the rack's lights come from. Automatic: GitLab and your runners, whichever is installed. Off: decor. |
+| `rackRedMs` | duration | 15 min | How long the rack stays red after a pipeline fails (1 min to 4 h). |
+| `showCoffee` | boolean | `true` | The coffee pot as your AI quota (the Usage plugin). |
+| `coffeeLowAt` | integer | `85` | From this percentage of the limit, the pot is nearly empty and someone looks at it sadly (50 to 99). |
+| `showParty` | boolean | `true` | Confetti when a session finishes well, pizza on Friday. |
+| `pizzaAfter` | integer | `15` | Sessions finished in the week for the pizza on Friday from 3 pm. 0: never. |
 | `showDaylight` | boolean | `true` | Light by the sun at your place. Off: always daytime. |
 | `showWeather` | boolean | `true` | Weather in the windows (from the Weather plugin). |
 | `showLightning` | boolean | `true` | Lightning in storms. |
@@ -106,7 +149,7 @@ All options and texts are in English, Spanish, German and Chinese (Traditional a
 
 ### A visit to the office — `office/visit`
 
-Now and then, the office full screen for a minute: the same office as the widget, with your sessions at work in a loop (people typing, the rain or the snow in the windows, the rack's lights) and, in a storm, a flash of lightning now and then (one per strike, strikes at least 6 s apart: WCAG 2.3.1). Add it in Kiosko → Screens → Interludes; **every 5 minutes for 1 minute** is `everyMs: 300000`, `maxSeconds: 60`.
+Now and then, the office full screen for a minute: the same office as the widget, with your sessions at work in a loop (people typing, the rain or the snow in the windows, the rack's lights: your pipelines', you at your desk or on the phone, the coffee pot, the confetti of a celebration) and, in a storm, a flash of lightning now and then (one per strike, strikes at least 6 s apart: WCAG 2.3.1). Add it in Kiosko → Screens → Interludes; **every 5 minutes for 1 minute** is `everyMs: 300000`, `maxSeconds: 60`.
 
 ![A visit to the office](docs/visit.jpg)
 
@@ -131,15 +174,16 @@ Options: those of the widget (to set the visit apart from it: another office, ot
 | Small screens | [320×240](docs/door.png) · [172×320](docs/door-esp32.png) |
 | Labels with branches | [labels-branch](docs/labels-branch.png) |
 | Decorations | [Christmas](docs/deco-christmas.png) · [Halloween](docs/deco-halloween.png) · [New Year's Eve](docs/deco-newyear.png) |
+| You, your house and your work | [on a call](docs/you-call.png) · [out](docs/you-out.png) · [rack running](docs/rack-running.png) · [rack red](docs/rack-failed.png) · [coffee low](docs/coffee-low.png) · [no coffee](docs/coffee-out.png) · [celebration](docs/party.png) · [pizza](docs/pizza.png) |
 | The visit (interlude) | [video](docs/visit.webm) · [still](docs/visit.jpg) |
 
 ![Storm](docs/storm.png)
 
-They are painted by Kiosko's own compositor with the sample office (made-up sessions) in Madrid: `node --conditions=source scripts/screenshots.ts`; the visit's, by `scripts/visit-preview.ts` (frames, then `ffmpeg` to WebM).
+They are painted by Kiosko's own compositor with the sample office (made-up sessions, and made-up readings of the calls, Home Assistant, GitLab and usage plugins) in Madrid: `node --conditions=source scripts/screenshots.ts`; the visit's, by `scripts/visit-preview.ts` (frames, then `ffmpeg` to WebM).
 
 ## Art
 
-The offices, the people and the decorations were **generated with AI** (Google Gemini's image model), then cut and reduced to a palette by `scripts/prepare-art.py` and `scripts/prepare-deco.py`. See [NOTICE](NOTICE).
+The offices, the people and the decorations were **generated with AI** (Google Gemini's image model), then cut and reduced to a palette by `scripts/prepare-art.py` and `scripts/prepare-deco.py`; the two poses of 0.2 (on the phone, sitting and waiting) and the pizza box by `scripts/prepare-extra.py`, from the sheets and prompts in `scripts/extra/`. See [NOTICE](NOTICE).
 
 ## Development
 

@@ -35,6 +35,8 @@ export interface ArtMeta {
   offices: Record<Style, { band: [string, string]; sky: Rect }>;
   /** `people[person][pose]`: where each sprite is in that person's file (people-NN.png). */
   people: Rect[][];
+  /** `extra[person][pose - 6]`: the two poses of 0.2 (on the phone, sitting waiting), in people-NN-x.png. */
+  extra: Rect[][];
 }
 
 export const ART = meta as unknown as ArtMeta;
@@ -52,6 +54,8 @@ export interface Needs {
   night: boolean;
   sky: boolean;
   people: readonly number[];
+  /** People who need their extra poses (on the phone, sitting waiting). */
+  extra?: readonly number[];
 }
 
 /** Everything of one or more offices (tests and scripts that paint several days and lights). */
@@ -111,20 +115,23 @@ const dayName = (style: Style) => `office-${style}-day.png`;
 const nightName = (style: Style) => `office-${style}-night.png`;
 const skyName = (style: Style) => `sky-${style}.png`;
 const personName = (person: number) => `people-${String(person).padStart(2, '0')}.png`;
+const extraName = (person: number) => `people-${String(person).padStart(2, '0')}-x.png`;
 
 /** The names of the pictures these needs ask for. */
 export function namesOf(n: Needs): string[] {
-  return [...(n.day ? [dayName(n.style)] : []), ...(n.night ? [nightName(n.style)] : []), ...(n.sky ? [skyName(n.style)] : []), ...n.people.map(personName)];
+  return [...(n.day ? [dayName(n.style)] : []), ...(n.night ? [nightName(n.style)] : []), ...(n.sky ? [skyName(n.style)] : []), ...n.people.map(personName), ...(n.extra ?? []).map(extraName)];
 }
 
 /** Lets go of the offices' pictures these needs don't ask for, and of people not painted for a while. */
 function keepOnly(n: Needs, now = Date.now()): void {
   for (const p of n.people) lastUsed.set(p, now);
+  for (const p of n.extra ?? []) lastUsed.set(p, now);
   if (keepAll) return;
   const wanted = new Set(namesOf(n));
   for (const key of [...cache.keys(), ...pending.keys()]) {
     if (wanted.has(key) || key.startsWith('deco-')) continue;
     if (key.startsWith('people-')) {
+      // people-NN.png and people-NN-x.png: let go with the person.
       const person = Number(key.slice(7, 9));
       if (now - (lastUsed.get(person) ?? 0) < PEOPLE_IDLE_MS) continue;
       lastUsed.delete(person);
@@ -155,7 +162,7 @@ export async function preloadArt(a: Pick<CanvasApi, 'loadImage'>, what: readonly
   api ??= a;
   if (Array.isArray(what)) {
     keepAll = true;
-    for (const style of what as readonly Style[]) await Promise.all(namesOf({ style, day: true, night: true, sky: true, people: ALL_PEOPLE }).map(load));
+    for (const style of what as readonly Style[]) await Promise.all(namesOf({ style, day: true, night: true, sky: true, people: ALL_PEOPLE, extra: ALL_PEOPLE }).map(load));
     return;
   }
   const n = what as Needs;
@@ -177,6 +184,19 @@ export function personPicture(person: number): Image | null {
   return get(personName(person));
 }
 
+/** The first extra pose: 6 on the phone, 7 sitting and waiting (in people-NN-x.png). */
+export const EXTRA_POSE = 6;
+
+/** Where a person's pose is drawn from: its picture (null while decoding) and the rectangle in it. */
+export function spriteOf(person: number, pose: number): { picture: Image | null; rect: Rect } | null {
+  if (pose >= EXTRA_POSE) {
+    const rect = ART.extra[person]?.[pose - EXTRA_POSE];
+    return rect ? { picture: person >= 0 && person < ART.extra.length ? get(extraName(person)) : null, rect } : null;
+  }
+  const rect = ART.people[person]?.[pose];
+  return rect ? { picture: personPicture(person), rect } : null;
+}
+
 /** The pictures decoded now (tests: what is held). */
 export function heldPictures(): string[] {
   return [...cache.entries()].filter(([, v]) => v).map(([k]) => k).sort();
@@ -191,7 +211,7 @@ export function forgetPictures(): void {
 }
 
 /** The dated decorations' pictures (small, kept once decoded). */
-export const DECO_PICTURES = ['tree', 'garland', 'pumpkins'] as const;
+export const DECO_PICTURES = ['tree', 'garland', 'pumpkins', 'pizza'] as const;
 export type DecoPicture = (typeof DECO_PICTURES)[number];
 
 export function decoPicture(name: DecoPicture): Image | null {
