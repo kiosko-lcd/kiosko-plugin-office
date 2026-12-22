@@ -25,12 +25,14 @@ import type { DecoPicture } from './art.ts';
 import { cupStep, paperStep } from './desk.ts';
 import { createCanvas } from './canvas.ts';
 import { hashString } from './hash.ts';
+import { hdFigures, hdLabelRect, hdNeeds, hdRect, moodOf, paintHd } from './hd.ts';
 import { BOSS, claims, EXIT, GLASS, GLASS_DOOR, internsMoreAt, FLOOR, INTERN_FLOOR, INTERN_SCALE, OVERFLOW_AT, PIZZA_AT, PLATE, POSE, POT, RACK, SEATS, SITTING, WORLD, placeLabels, type Activity, type Actor, type Layout, type Place, type Pose } from './layout.ts';
 import { mix, skyColors } from './light.ts';
 import type { SessionView } from './types.ts';
 import type { Sky } from './weather.ts';
 import { ACTIVITY, AT_WORK, WORDS } from './words.ts';
 
+export type GraphicsMode = 'pixel' | 'hd';
 export type LabelMode = 'agent' | 'branch' | 'state' | 'none';
 
 export interface Light {
@@ -54,7 +56,7 @@ export interface Leaver {
 }
 
 export type Motion =
-  | { kind: 'work'; t: number; i: number }
+  | { kind: 'work'; t: number; i: number; seed?: number }
   | { kind: 'party'; t: number; i: number }
   | { kind: 'storm'; t: number; i: number; seed: number }
   | { kind: 'walk'; t: number; from: Record<string, { x: number; pose: Pose; place: Place }>; gone: Leaver[] };
@@ -98,6 +100,8 @@ export interface SceneInput {
   cheer?: readonly string[];
   /** Friday's pizza on the meeting table. */
   pizza?: boolean;
+  /** Pixel art (the default: the cheapest to paint), or the high definition office (see hd.ts). */
+  graphics?: GraphicsMode;
 }
 
 // ---------- Geometry ----------
@@ -210,6 +214,8 @@ function baseKey(input: Pick<SceneInput, 'paintSky' | 'style' | 'sky' | 'light'>
 
 const sizeOf = (box: Pick<Box, 'w' | 'h'>) => `${Math.max(1, Math.round(box.w))}x${Math.max(1, Math.round(box.h))}`;
 
+export type NeedsInput = Pick<SceneInput, 'style' | 'light' | 'paintSky' | 'layout' | 'sky' | 'now' | 'graphics'> & { motion?: Motion | undefined; you?: SceneInput['you'] };
+
 /**
  * The pictures a frame needs decoded: the office by day, by night or both
  * (only while the light goes, at dawn and dusk, or in a dark storm), its
@@ -217,7 +223,8 @@ const sizeOf = (box: Pick<Box, 'w' | 'h'>) => `${Math.max(1, Math.round(box.w))}
  * time the light changes a step would cost little time but leave the
  * process' memory more scattered than keeping them.
  */
-export function needsOf(input: Pick<SceneInput, 'style' | 'light' | 'paintSky' | 'layout'> & { motion?: Motion | undefined; you?: SceneInput['you'] }): Needs {
+export function needsOf(input: NeedsInput): Needs {
+  if (input.graphics === 'hd') return hdNeeds(input);
   const night = nightStep(input.light.night);
   const people = new Set<number>();
   const extra = new Set<number>();
@@ -781,7 +788,16 @@ export function branchOf(s: SessionView, branches: Record<string, string>): stri
   return key ? branches[key] || undefined : undefined;
 }
 
-function paintLabels(g: Graphics, input: SceneInput, tr: Transform, box: Box, figures: Figure[]): void {
+/** What a label needs to know of who it is over. */
+interface Labelled {
+  id: string;
+  alpha: number;
+  intern: boolean;
+  actor: Actor | null;
+  rect: Rect;
+}
+
+function paintLabels(g: Graphics, input: SceneInput, tr: Transform, box: Box, figures: readonly Labelled[]): void {
   const { theme, kit } = input;
   const L = labelSize(tr.s), L2 = Math.max(9, Math.round(L * 0.82));
   const padX = Math.round(L * 0.35), padY = Math.max(2, Math.round(L * 0.18)), gapLine = Math.max(1, Math.round(L * 0.1));
@@ -799,13 +815,13 @@ function paintLabels(g: Graphics, input: SceneInput, tr: Transform, box: Box, fi
     const second = t.second ? kit.truncate(g, t.second, maxW, f2) : '';
     const w = Math.ceil(Math.max(badge + padX * 0.7 + kit.measureTracked(g, first, f1), second ? kit.measureTracked(g, second, f2) : 0)) + padX * 2;
     const h = padY * 2 + L + (second ? gapLine + L2 : 0);
-    const r = spriteRect(tr, f.person, f.pose, f.x, f.lift);
+    const r = f.rect;
     texts.set(f.id, { t, first, second });
     // A senior's halo stays in sight: its label a little higher.
-    const halo = f.actor.rank === 'senior' ? Math.round(8 * tr.s) : 0;
+    const halo = f.actor.rank === 'senior' ? Math.round((input.graphics === 'hd' ? 12 : 8) * tr.s) : 0;
     wishes.push({ id: f.id, x: r.x + r.w / 2, bottom: r.y - Math.max(2, Math.round(4 * tr.s)) - halo, w, h, priority: t.claim ? 1 : 0 });
   }
-  const placed = placeLabels(wishes, { minX: box.x + 2, maxX: box.x + box.w - 2, minY: box.y + 2, gap: Math.max(2, Math.round(3 * tr.s)), rows: 4 });
+  const placed = placeLabels(wishes, { minX: box.x + 2, maxX: box.x + box.w - 2, minY: box.y + 2, gap: Math.max(2, Math.round(3 * tr.s)), rows: input.graphics === 'hd' ? 6 : 4 });
   for (const [id, r] of placed) {
     const x = texts.get(id)!;
     roundRect(g, r.x, r.y, r.w, r.h, Math.round(L * 0.3));
@@ -934,34 +950,25 @@ function paintQueueList(g: Graphics, input: SceneInput, box: Box): void {
 // ---------- The whole scene ----------
 
 /** Where the figures are drawn in this frame, for taps. */
-export function hitRects(input: Pick<SceneInput, 'layout' | 'motion'>, box: Box): { id: string; rect: Rect }[] {
+export function hitRects(input: Pick<SceneInput, 'layout' | 'motion' | 'graphics'> & { now?: number }, box: Box): { id: string; rect: Rect }[] {
   const tr = transformFor(box);
   // An intern is part of its session: a tap on it shows its session's card.
   return figuresOf(input.layout, input.motion)
     .filter((f) => f.actor || f.intern)
-    .map((f) => ({ id: f.intern ? f.id.slice(0, f.id.lastIndexOf('~')) : f.id, rect: spriteRect(tr, f.person, f.pose, f.x, f.lift, f.intern) }));
+    .map((f) => ({ id: f.intern ? f.id.slice(0, f.id.lastIndexOf('~')) : f.id, rect: input.graphics === 'hd' ? hdRect(tr, { ...f, pose: f.actor ? moodOf(f.actor, input.now ?? 0) : 'paper', frame: 0, flip: false }) : spriteRect(tr, f.person, f.pose, f.x, f.lift, f.intern) }));
 }
 
-export function paintScene(g: Graphics, box: Box, input: SceneInput): void {
-  const tr = transformFor(box);
-  const { theme } = input;
-  const band = ART.offices[input.style]?.band ?? ['#151d28', '#131c26'];
-  g.save();
-  g.beginPath();
-  g.rect(box.x, box.y, box.w, box.h);
-  g.clip();
-  // The dark bands of the picture, for a tile of another shape.
-  g.fillStyle = band[0];
-  g.fillRect(box.x, box.y, box.w, Math.ceil(box.h / 2));
-  g.fillStyle = band[1];
-  g.fillRect(box.x, box.y + Math.floor(box.h / 2), box.w, Math.ceil(box.h / 2));
-  const size = sizeOf(box);
+interface Painted {
+  /** Who is in it and where, for the labels. */
+  figures: Labelled[];
+  /** Nothing is still being decoded. */
+  whole: boolean;
+}
+
+/** The office in pixel art, up to the labels (null: its pictures are still being decoded). */
+function paintOffice(g: Graphics, box: Box, tr: Transform, input: SceneInput): Painted | null {
   const base = baseFor(input, box, tr);
-  if (!base) {
-    lacking.add(size);
-    g.restore();
-    return;
-  }
+  if (!base) return null;
   // Something still being decoded: this frame is painted again soon.
   const needs = needsOf(input);
   const whole = !base.stale && needs.people.every((p) => spriteOf(p, 0)?.picture) && (needs.extra ?? []).every((p) => spriteOf(p, POSE.phone)?.picture) && extraPictures(input).every((d) => decoPicture(d));
@@ -991,7 +998,7 @@ export function paintScene(g: Graphics, box: Box, input: SceneInput): void {
   paintRanks(g, tr, figures);
   // On the table, in front of whoever sits there.
   if (input.pizza) paintPizza(g, tr);
-  if (sad) paintSadBubble(g, tr, sad);
+  if (sad) paintSadBubble(g, tr, spriteRect(tr, sad.person, sad.pose, sad.x, sad.lift));
   if (input.cheer?.length) {
     const falling = m && m.t > 0 && m.t < 1 ? m.t : null;
     for (const id of input.cheer) {
@@ -1004,6 +1011,52 @@ export function paintScene(g: Graphics, box: Box, input: SceneInput): void {
     g.fillStyle = `rgba(235,240,255,${room})`;
     g.fillRect(box.x, box.y, box.w, box.h);
   }
+  return { figures: figures.map((f) => ({ ...f, rect: spriteRect(tr, f.person, f.pose, f.x, f.lift) })), whole };
+}
+
+/** The high definition office, up to the labels. */
+function paintOfficeHd(g: Graphics, box: Box, tr: Transform, input: SceneInput): Painted | null {
+  const figures = hdFigures(input);
+  const whole = paintHd(g, box, tr, input, figures);
+  if (whole === null) return null;
+  const labelled = figures.map((f) => ({ id: f.id, alpha: f.pose === 'walk' ? Math.min(f.alpha, 0.99) : f.alpha, intern: f.intern, actor: f.actor, rect: hdLabelRect(tr, f) }));
+  const c = input.coffee;
+  const sad = c && (c.low || c.out) ? labelled.find((f) => f.actor?.place === 'coffee' && f.actor.slot === 0 && f.alpha >= 1) : undefined;
+  if (sad) paintSadBubble(g, tr, sad.rect);
+  if (input.cheer?.length) {
+    const m = input.motion, falling = m && m.t > 0 && m.t < 1 ? m.t : null;
+    for (const id of input.cheer) {
+      const f = figures.find((x) => x.id === id && x.alpha > 0);
+      if (f) paintConfetti(g, tr, f.x, hashString(id), falling);
+    }
+  }
+  if (input.seasons.includes('newyear')) paintNewYear(g, tr);
+  if (input.you?.state === 'call') paintOnCall(g, input, tr);
+  return { figures: labelled, whole };
+}
+
+export function paintScene(g: Graphics, box: Box, input: SceneInput): void {
+  const tr = transformFor(box);
+  const { theme } = input;
+  const band = ART.offices[input.style]?.band ?? ['#151d28', '#131c26'];
+  g.save();
+  g.beginPath();
+  g.rect(box.x, box.y, box.w, box.h);
+  g.clip();
+  // The dark bands of the picture, for a tile of another shape.
+  g.fillStyle = band[0];
+  g.fillRect(box.x, box.y, box.w, Math.ceil(box.h / 2));
+  g.fillStyle = band[1];
+  g.fillRect(box.x, box.y + Math.floor(box.h / 2), box.w, Math.ceil(box.h / 2));
+  const size = sizeOf(box);
+  const people = input.graphics === 'hd' ? paintOfficeHd(g, box, tr, input) : paintOffice(g, box, tr, input);
+  if (!people) {
+    lacking.add(size);
+    g.restore();
+    return;
+  }
+  const { figures, whole } = people;
+  const you = input.you;
   // Your name on the glass office (and where you are, when you are on the phone or out).
   const plateName = input.youName.trim() || input.t(WORDS.you);
   const plate = you?.state === 'call' ? `${plateName} · ${input.t(WORDS.onCall)}` : you?.state === 'out' ? `${plateName} · ${input.t(WORDS.out)}` : plateName;
@@ -1030,7 +1083,7 @@ export function paintScene(g: Graphics, box: Box, input: SceneInput): void {
     // More subagents than interns by a desk.
     for (const a of input.layout.actors) {
       const n = input.layout.internsMore[a.id];
-      if (n) pill(g, input, `+${n}`, tr.ox + internsMoreAt(a.slot) * tr.s, tr.oy + (FLOOR + 2) * tr.s, Math.max(9, Math.round(L * 0.75)), theme.colors.ink);
+      if (n) pill(g, input, `+${n}`, tr.ox + internsMoreAt(a.slot, input.graphics === 'hd') * tr.s, tr.oy + (FLOOR + 2) * tr.s, Math.max(9, Math.round(L * 0.75)), theme.colors.ink);
     }
     for (const place of ['desk', 'door', 'coffee'] as const) {
       const n = input.layout.overflow[place];
@@ -1038,7 +1091,7 @@ export function paintScene(g: Graphics, box: Box, input: SceneInput): void {
     }
   }
   const chosen = input.view ? input.layout.actors.find((a) => a.id === input.view!.id) : undefined;
-  if (chosen) paintCard(g, input, tr, box, chosen, spriteRect(tr, chosen.person, chosen.pose, chosen.x));
+  if (chosen) paintCard(g, input, tr, box, chosen, figures.find((f) => f.id === chosen.id)?.rect ?? null);
   g.restore();
   if (whole) lacking.delete(size);
   else lacking.add(size);
@@ -1096,6 +1149,28 @@ function paintDesks(g: Graphics, input: SceneInput, tr: Transform): void {
 
 // ---------- Decorations by date ----------
 
+/** Confetti and streamers: drawn, the same every frame. */
+function paintNewYear(g: Graphics, tr: Transform): void {
+  const s = tr.s;
+  const { x0, x1, y0, y1 } = DECO_AT.confetti;
+  const r = rng(2027);
+  const colors = ['#f2c14e', '#e85d75', '#4cc9f0', '#80ed99', '#c77dff', '#ffffff'];
+  for (let i = 0; i < 150; i++) {
+    g.fillStyle = colors[i % colors.length]!;
+    const x = x0 + r() * (x1 - x0), y = y0 + Math.pow(r(), 1.6) * (y1 - y0);
+    g.fillRect(Math.round(tr.ox + x * s), Math.round(tr.oy + y * s), Math.max(1, Math.round((r() < 0.5 ? 3 : 2) * s)), Math.max(1, Math.round(2 * s)));
+  }
+  g.lineWidth = Math.max(1, 2 * s);
+  for (let k = 0; k < 9; k++) {
+    const x = x0 + 40 + k * ((x1 - x0 - 80) / 8);
+    g.strokeStyle = colors[k % 5]!;
+    g.beginPath();
+    g.moveTo(tr.ox + x * s, tr.oy + y0 * s);
+    for (let j = 1; j <= 8; j++) g.lineTo(tr.ox + (x + (j % 2 ? 4 : -4)) * s, tr.oy + (y0 + j * 7) * s);
+    g.stroke();
+  }
+}
+
 function paintDecorations(g: Graphics, input: SceneInput, tr: Transform): void {
   const seasons = input.seasons;
   if (!seasons.length) return;
@@ -1117,26 +1192,7 @@ function paintDecorations(g: Graphics, input: SceneInput, tr: Transform): void {
     put(decoPicture('tree'), DECO_AT.tree.x, DECO_AT.tree.floor);
   }
   if (seasons.includes('halloween')) put(decoPicture('pumpkins'), DECO_AT.pumpkins.x, DECO_AT.pumpkins.floor);
-  if (seasons.includes('newyear')) {
-    // Confetti and streamers: drawn, the same every frame.
-    const { x0, x1, y0, y1 } = DECO_AT.confetti;
-    const r = rng(2027);
-    const colors = ['#f2c14e', '#e85d75', '#4cc9f0', '#80ed99', '#c77dff', '#ffffff'];
-    for (let i = 0; i < 150; i++) {
-      g.fillStyle = colors[i % colors.length]!;
-      const x = x0 + r() * (x1 - x0), y = y0 + Math.pow(r(), 1.6) * (y1 - y0);
-      g.fillRect(Math.round(tr.ox + x * s), Math.round(tr.oy + y * s), Math.max(1, Math.round((r() < 0.5 ? 3 : 2) * s)), Math.max(1, Math.round(2 * s)));
-    }
-    g.lineWidth = Math.max(1, 2 * s);
-    for (let k = 0; k < 9; k++) {
-      const x = x0 + 40 + k * ((x1 - x0 - 80) / 8);
-      g.strokeStyle = colors[k % 5]!;
-      g.beginPath();
-      g.moveTo(tr.ox + x * s, tr.oy + y0 * s);
-      for (let j = 1; j <= 8; j++) g.lineTo(tr.ox + (x + (j % 2 ? 4 : -4)) * s, tr.oy + (y0 + j * 7) * s);
-      g.stroke();
-    }
-  }
+  if (seasons.includes('newyear')) paintNewYear(g, tr);
   g.imageSmoothingEnabled = true;
 }
 
@@ -1155,7 +1211,9 @@ export function forgetKept(): void {
 // ---------- 0.2: the coffee pot, the pizza, the confetti, the sign on your door ----------
 
 /** The small pictures a frame needs besides the office and its people: the decorations, Friday's pizza. */
-export function extraPictures(input: Pick<SceneInput, 'seasons' | 'pizza'>): DecoPicture[] {
+export function extraPictures(input: Pick<SceneInput, 'seasons' | 'pizza' | 'graphics'>): DecoPicture[] {
+  // In high definition they come with the rest.
+  if (input.graphics === 'hd') return [];
   return [...picturesOf(input.seasons), ...(input.pizza ? (['pizza'] as const) : [])];
 }
 
@@ -1220,9 +1278,8 @@ function paintPizza(g: Graphics, tr: Transform): void {
 }
 
 /** A small bubble with a sad face over someone looking at the empty pot. */
-function paintSadBubble(g: Graphics, tr: Transform, f: Figure): void {
+function paintSadBubble(g: Graphics, tr: Transform, r: Rect): void {
   const s = tr.s;
-  const r = spriteRect(tr, f.person, f.pose, f.x, f.lift);
   const w = Math.max(10, 20 * s), h = Math.max(8, 15 * s);
   const x = r.x - w * 0.35, y = r.y - h - 2 * s;
   roundRect(g, x, y, w, h, h * 0.35);

@@ -12,8 +12,8 @@ import { definePlugin, defineInterlude, defineSource, defineWidget, t, type Anim
 import * as kit from '@loksly/lcd-canvas-kit';
 import type { Weather } from '@loksly/weather-astro';
 import { KNOWN_AGENTS, typeOf, type AgentSetting } from './agents.ts';
-import { artReady, decoReady, preloadArt, preloadDeco, STYLES, styleOfDay, useArtCanvas, type Needs, type Style } from './art.ts';
-import { decorationsFor, picturesOf } from './deco.ts';
+import { artHeld, artReady, decoReady, preloadArt, preloadDeco, STYLES, styleOfDay, useArtCanvas, type Needs, type Style } from './art.ts';
+import { decorationsFor } from './deco.ts';
 import { DEFAULT_JUNIOR, DEFAULT_SENIOR, patternsOf } from './rank.ts';
 import { readBranches } from './branch.ts';
 import { useCanvas } from './canvas.ts';
@@ -141,6 +141,20 @@ const agentItem = t.object({
 });
 
 const officeOptions = t.object({
+  graphics: t.enum(['pixel', 'hd'] as const, {
+    label: { en: 'Graphics', es: 'Gráficos', de: 'Grafik', 'zh-Hant': '畫面風格', 'zh-Hans': '画面风格' },
+    help: {
+      en: 'Pixel art costs the least to paint. High definition: seven offices in 3D, lit lamp by lamp, with people who walk, get bored after ten minutes (a game, bricks, a nap…) and an office cat; it takes about twice the CPU per frame, more little animations and some 55 MB more memory.',
+      es: 'El pixel art es lo que menos cuesta pintar. Alta definición: siete oficinas en 3D, iluminadas lámpara a lámpara, con gente que camina, se aburre a los diez minutos (consola, bloques, una siesta…) y un gato de oficina; gasta el doble de CPU por fotograma, se anima más a menudo y ocupa unos 55 MB más de memoria.',
+      de: 'Pixel-Art kostet beim Malen am wenigsten. High Definition: sieben Büros in 3D, Lampe für Lampe beleuchtet, mit Leuten, die gehen, sich nach zehn Minuten langweilen (Spielkonsole, Bausteine, ein Nickerchen…), und einer Bürokatze; braucht etwa doppelt so viel CPU pro Bild, bewegt sich öfter und belegt rund 55 MB mehr Speicher.',
+      'zh-Hant': '像素風繪製成本最低。高畫質：七間 3D 辦公室，每盞燈分別打光，人物會走路，等十分鐘就會無聊（打電動、堆積木、小睡……），還有一隻辦公室貓；每格 CPU 用量約兩倍，動畫較頻繁，記憶體約多 55 MB。',
+      'zh-Hans': '像素风绘制成本最低。高清：七间 3D 办公室，每盏灯分别打光，人物会走路，等十分钟就会无聊（打游戏、搭积木、小睡……），还有一只办公室猫；每帧 CPU 用量约两倍，动画更频繁，内存约多 55 MB。',
+    },
+    labels: {
+      pixel: { en: 'Pixel art (low CPU)', es: 'Pixel art (poca CPU)', de: 'Pixel-Art (wenig CPU)', 'zh-Hant': '像素風（低 CPU）', 'zh-Hans': '像素风（低 CPU）' },
+      hd: { en: 'High definition (more CPU)', es: 'Alta definición (más CPU)', de: 'High Definition (mehr CPU)', 'zh-Hant': '高畫質（較多 CPU）', 'zh-Hans': '高清（较多 CPU）' },
+    },
+  }),
   office: t.enum(['weekday', ...STYLES] as const, {
     label: { en: 'Office', es: 'Oficina', de: 'Büro', 'zh-Hant': '辦公室', 'zh-Hans': '办公室' },
     help: { en: 'Seven offices with the same layout, one for each day of the week, or always the same one.', es: 'Siete oficinas con la misma distribución, una por día de la semana, o siempre la misma.', de: 'Sieben Büros mit derselben Aufteilung, eines pro Wochentag, oder immer dasselbe.', 'zh-Hant': '七間格局相同的辦公室，一週每天一間，或固定同一間。', 'zh-Hans': '七间格局相同的办公室，一周每天一间，或固定同一间。' },
@@ -487,7 +501,7 @@ function officeSessions(sources: Record<string, unknown>, o: OfficeOptions): Ses
 
 function layoutFor(sources: Record<string, unknown>, o: OfficeOptions, now: number, staff: Staff | undefined): Layout {
   const x = extrasOf(o, sources, now);
-  return layoutOffice(officeSessions(sources, o), { now, zombieMs: zombieMsOf(sources), agents: agentsOf(o), groupBy: o.groupBy, byProject: o.personByProject, staff: staff ?? {}, interns: o.showInterns, ranks: ranksOf(o), you: x.you?.state ?? null, reserved: x.you ? x.you.person : null, cheer: x.cheer });
+  return layoutOffice(officeSessions(sources, o), { now, zombieMs: zombieMsOf(sources), agents: agentsOf(o), groupBy: o.groupBy, byProject: o.personByProject, staff: staff ?? {}, interns: o.showInterns, ranks: ranksOf(o), you: x.you?.state ?? null, reserved: x.you ? x.you.person : null, cheer: x.cheer, hd: o.graphics === 'hd' });
 }
 
 /** The animation being painted, as the scene takes it. */
@@ -496,7 +510,7 @@ export function motionOf(a: AnimationFrame | undefined): Motion | undefined {
   const p = (a.plan.params ?? {}) as { kind?: string; seed?: number; from?: Record<string, { x: number; pose: Pose; place: Place }>; gone?: Leaver[] };
   if (p.kind === 'walk') return { kind: 'walk', t: a.t, from: p.from ?? {}, gone: p.gone ?? [] };
   if (p.kind === 'storm') return { kind: 'storm', t: a.t, i: a.i, seed: p.seed ?? 1 };
-  if (p.kind === 'work') return { kind: 'work', t: a.t, i: a.i };
+  if (p.kind === 'work') return { kind: 'work', t: a.t, i: a.i, ...(p.seed !== undefined ? { seed: p.seed } : {}) };
   if (p.kind === 'party') return { kind: 'party', t: a.t, i: a.i };
   return undefined;
 }
@@ -536,6 +550,7 @@ export function frameInput(c: FrameContext): SceneInput {
   return {
     layout,
     queue,
+    graphics: o.graphics,
     style: look.style,
     light: look.light,
     sky: look.sky,
@@ -583,7 +598,7 @@ function sceneInput(ctx: RenderLike): SceneInput {
 /** The pictures the office needs for a frame with these options, sources and data, at any size (the decorations' are apart). */
 function needsFor(o: OfficeOptions, sources: Record<string, unknown>, data: OfficeData | undefined, now: number, location: Location | undefined): Needs {
   const look = lookOfFrame(o, sources, now, location);
-  return needsOf({ ...look, layout: layoutFor(sources, o, now, data?.staff), you: extrasOf(o, sources, now).you });
+  return needsOf({ ...look, graphics: o.graphics, now, layout: layoutFor(sources, o, now, data?.staff), you: extrasOf(o, sources, now).you });
 }
 
 const isView = (v: unknown): v is { id: string } => !!v && typeof (v as { id?: unknown }).id === 'string';
@@ -661,10 +676,10 @@ export const office = defineWidget({
   options: officeOptions,
   sources: [...SOURCES, 'office/types'],
   // Light changes slowly, waits are counted in minutes; while its pictures are being decoded, again soon.
-  redraw: ({ options, now }: { options: unknown; now: number }) => {
+  redraw: ({ options, sources, data, now, location }: { options: unknown; sources: Record<string, unknown>; data?: unknown; now: number; location?: Location }) => {
     const o = options as OfficeOptions;
-    // Not before a frame lacked something (render starts decoding what it lacks).
-    const ready = paintedWhole() && decoReady(picturesOf(decorationsFor(o.decorations, now)));
+    // Kiosko asks before it paints: on the first frame nothing was lacking yet, so what it is about to need is looked at too.
+    const ready = paintedWhole() && artHeld(needsFor(o, sources, data as OfficeData | undefined, now, location)) && decoReady(extraPictures({ seasons: decorationsFor(o.decorations, now), graphics: o.graphics }));
     // Nothing else here: the confetti and the rack's lights move only in animations (none when isolated), never by redrawing.
     return ready ? 'minute' : { everyMs: 500 };
   },
@@ -677,7 +692,7 @@ export const office = defineWidget({
     const staff = layoutFor(sources, o, now, keptOf(stored)).staff;
     // The editor's previews paint on this thread: the pictures they need ready for them (only those).
     await preloadArt(canvas, needsFor(o, sources, { staff, branches: {} }, now, location));
-    await preloadDeco(canvas, extraPictures({ seasons: decorationsFor(o.decorations, now), pizza: extrasOf(o, sources, now).pizza }));
+    await preloadDeco(canvas, extraPictures({ seasons: decorationsFor(o.decorations, now), pizza: extrasOf(o, sources, now).pizza, graphics: o.graphics }));
     try {
       saveStaff(file, stored, staff, now);
     } catch {
@@ -713,6 +728,8 @@ export const office = defineWidget({
     const typing = after.actors.some((a) => a.pose === POSE.typing);
     const falling = outside && (sky.rain > 0 || sky.snow > 0);
     // The rack blinking for running pipelines, confetti still falling: the same little loop.
+    // In high definition everyone moves a little (and the cat).
+    if (o.graphics === 'hd') return { id: 'work', frames: 3 * WORK_FPS + 1, fps: WORK_FPS, params: { kind: 'work', seed: Math.floor(rnd() * 2 ** 31) } };
     if (!typing && !falling && x.rack !== 'running' && !x.cheer.length) return null;
     return { id: 'work', frames: 3 * WORK_FPS + 1, fps: WORK_FPS, params: { kind: 'work' } };
   },
@@ -730,7 +747,7 @@ export const office = defineWidget({
       return next < ids.length ? { view: { id: ids[next]! } } : { view: null };
     }
     const pad = Math.max(4, box.w / 200);
-    const hit = hitRects({ layout }, box as Box)
+    const hit = hitRects({ layout, graphics: o.graphics, now }, box as Box)
       .filter(({ rect: r }) => event.x >= r.x - pad && event.x <= r.x + r.w + pad && event.y >= r.y - pad && event.y <= r.y + r.h + pad)
       .sort((a, b) => Math.abs(a.rect.x + a.rect.w / 2 - event.x) - Math.abs(b.rect.x + b.rect.w / 2 - event.x))[0];
     if (hit) return { view: current === hit.id ? null : { id: hit.id } };
@@ -846,11 +863,11 @@ export default definePlugin({
     memoryMb: 30,
     cpu: 'medium',
     note: {
-      en: 'Today’s office and the people in it, decoded (about 10 MB); the visit paints 6 frames a second while it plays.',
-      es: 'La oficina de hoy y las personas que hay en ella, decodificadas (unos 10 MB); la visita pinta 6 fotogramas por segundo mientras dura.',
-      de: 'Das heutige Büro und die Personen darin, dekodiert (etwa 10 MB); der Besuch malt 6 Bilder pro Sekunde, solange er läuft.',
-      'zh-Hant': '今天的辦公室和裡面的人物圖片（約 10 MB）；插播播放時每秒繪製 6 格。',
-      'zh-Hans': '今天的办公室和里面的人物图片（约 10 MB）；插播播放时每秒绘制 6 帧。',
+      en: 'Today’s office and the people in it, decoded (about 10 MB; some 55 MB more in high definition); the visit paints 6 frames a second while it plays.',
+      es: 'La oficina de hoy y las personas que hay en ella, decodificadas (unos 10 MB; unos 55 MB más en alta definición); la visita pinta 6 fotogramas por segundo mientras dura.',
+      de: 'Das heutige Büro und die Personen darin, dekodiert (etwa 10 MB; in High Definition rund 55 MB mehr); der Besuch malt 6 Bilder pro Sekunde, solange er läuft.',
+      'zh-Hant': '今天的辦公室和裡面的人物圖片（約 10 MB；高畫質約再多 55 MB）；插播播放時每秒繪製 6 格。',
+      'zh-Hans': '今天的办公室和里面的人物图片（约 10 MB；高清约再多 55 MB）；插播播放时每秒绘制 6 帧。',
     },
   },
   // Its sources read other sources (Kiosko 0.2.24 and later).

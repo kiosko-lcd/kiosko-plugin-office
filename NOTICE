@@ -17,6 +17,14 @@ Pictures (assets/)
   confetti, papers and cups, labels, the coffee pot, the rack's lights,
   the signs) is drawn by the code.
 
+High definition (assets/hd/)
+  Modelled, lit and rendered for this plugin by its own code, in
+  scripts/hd/ (a small modelling kit and a path tracer in JavaScript;
+  the views outside the windows, in Python): no other artwork, models,
+  textures or tools were used. To make them again: bake-office.mjs and
+  grade-office.mjs for each office, landscapes.py, bake-people.mjs, then
+  pack-hd.py.
+
 Weather
   The weather in the windows comes from the Weather plugin
   (kiosko-plugin-weather), which reads Open-Meteo.com: weather data by

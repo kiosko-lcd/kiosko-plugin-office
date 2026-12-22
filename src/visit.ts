@@ -65,5 +65,5 @@ export function visitMotion(plan: VisitPlan, i: number): Motion {
   const t = ((i % CYCLE_FRAMES) + 0.5) / CYCLE_FRAMES;
   const strike = plan.strikes.find((s) => i >= s && i < s + STRIKE_FRAMES);
   if (strike !== undefined) return { kind: 'storm', t, i: i - strike, seed: (plan.seed + strike * 7919) >>> 0 };
-  return { kind: 'work', t, i };
+  return { kind: 'work', t, i, seed: plan.seed };
 }

@@ -113,7 +113,7 @@ test('on a call: you on the phone, a sign on the door, the queue waits with no h
   assert.equal(call.actors.find((a) => a.id === 'c')!.pose, POSE.paper);
   assert.ok(layoutOffice(sessions, { now: NOW, zombieMs: 15 * MIN, you: 'in' }).actors.some((a) => a.pose === POSE.hand));
   // The phone pose is in your extra picture: only that is asked for.
-  const needs = needsOf({ style: 'loft', light: { night: 0, warmth: 0, elevation: 30 }, paintSky: true, layout: layoutOffice([], { now: NOW, zombieMs: MIN }), you: x.you });
+  const needs = needsOf({ style: 'loft', light: { night: 0, warmth: 0, elevation: 30 }, paintSky: true, sky: { ...skyOfCode(0), fetched: NOW }, now: NOW, layout: layoutOffice([], { now: NOW, zombieMs: MIN }), you: x.you });
   assert.deepEqual(needs.extra, [ME]);
   assert.deepEqual(needs.people, []);
   const a = paint({ sources: s }), b = paint();
@@ -129,7 +129,7 @@ test('out: your room dark and empty, the queue sitting down', () => {
   const sessions = [sv('a', { state: 'waiting' }), sv('b', { state: 'permission' })];
   const out = layoutOffice(sessions, { now: NOW, zombieMs: 15 * MIN, you: 'out' });
   assert.ok(out.actors.every((a) => a.pose === POSE.seated));
-  const needs = needsOf({ style: 'loft', light: { night: 0, warmth: 0, elevation: 30 }, paintSky: true, layout: out, you: { state: 'out', person: ME } });
+  const needs = needsOf({ style: 'loft', light: { night: 0, warmth: 0, elevation: 30 }, paintSky: true, sky: { ...skyOfCode(0), fetched: NOW }, now: NOW, layout: out, you: { state: 'out', person: ME } });
   assert.deepEqual(needs.people, []);
   assert.deepEqual(needs.extra, [...new Set(out.actors.map((a) => a.person))].sort((x, y) => x - y));
   assert.ok(brightness(paint({ sources: s }), { x: GLASS.x + 20, y: 120, w: 200, h: 120 }) < brightness(paint({ options: { showYou: false } }), { x: GLASS.x + 20, y: 120, w: 200, h: 120 }) * 0.75);

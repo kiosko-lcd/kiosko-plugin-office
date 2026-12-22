@@ -6,6 +6,10 @@ A plugin for [Kiosko](https://github.com/kiosko-lcd/kiosko), the widget mosaic f
 
 ![Office](docs/office.png)
 
+**Two looks, one switch** (`graphics`): pixel art, which costs next to nothing to paint, or the same office in **high definition**, a small 3D world lit lamp by lamp.
+
+![The office in high definition](docs/hd-office.webp)
+
 ## Install
 
 In Kiosko, **Plugins → Install from npm** → `kiosko-plugin-office`, then restart Kiosko. Or from a terminal:
@@ -91,6 +95,21 @@ Every session is a person in an office seen from the side, the bar of 1920×462 
 
 Every one of them can be turned off, and none costs anything while its plugin isn't there. Where Kiosko runs the office in a process of its own (third-party plugins, isolated), the widget is repainted but not animated: the confetti and the rack's lights are still then, and the visit plays them.
 
+#### High definition
+
+`graphics: "hd"` paints another office with the same rules: who is where, and why, doesn't change.
+
+![By night, in a skyscraper](docs/hd-night.webp)
+
+- **Seven worlds**, one for each day (a skyscraper, a fjord, a brick loft, a neon arcade, a hut by the sea, a log cabin with its fire, an orbital station), each modelled in 3D and lit by day and by night. Every lamp is a picture of its own: the sun comes in through the windows only under a clear sky; a desk's screen and lamp light up only when someone sits there; your office goes dark when you are out; the rack glows green or red.
+- **People who move**: they type, think, wave, walk with real steps and turn around; the screens show code at work, dots while thinking, a red warning when stuck. A «?» or a «!» beside the head of whoever wants something from you.
+- **They get bored**: after ten minutes at your door, or on a break, they find something to do, ten minutes each: a game console, a tower of bricks that grows, juggling, dancing with headphones, a nap on a beanbag. From nine at night to seven, only naps and the console. Now and then someone at a desk stretches.
+
+![Bored at your door](docs/hd-bored.webp)
+
+- **An office cat**, somewhere else every quarter of an hour.
+- **What it costs**: on a 1920×462 bar, about 9 ms a frame against 5 in pixel art (up to twice that while it rains or snows), some 55 MB more memory, and it plays its short loop (3 s at 8 fps) whenever anybody could move, not only when someone types. Its pictures add 12 MB to the package. Leave it in pixel art on a small computer; each screen, and the visit, chooses its own.
+
 Interns, papers, cups and ranks need the sessions to say how many subagents, how many tokens, what cost and which model: the fields `subagents` (a count, or a list), `tokens`, `cost` (US dollars) and `model` of a session record, all optional. [kiosko-plugin-agents](../kiosko-plugin-agents) gives them from 0.4.0, for the kinds of agent whose logs say so; never for one that doesn't, and then they don't show. The branch it doesn't give: with labels by branch, the office asks git.
 
 ![Interns, papers and cups](docs/interns.png)
@@ -101,6 +120,7 @@ Uses: `agents/sessions`, `office/sky` (its own, from `weather/current`), `office
 
 | Option | Type | Default | |
 |---|---|---|---|
+| `graphics` | `pixel` \| `hd` | `"pixel"` | Pixel art (low CPU), or high definition (more CPU and memory). |
 | `office` | `weekday` \| `modern` \| `nordic` \| `loft` \| `retro` \| `tropical` \| `cabin` \| `space` | `"weekday"` | Office. One for each day of the week, or always the same one. |
 | `labels` | `agent` \| `branch` \| `state` \| `none` | `"agent"` | Labels. The project over each head and under it the agent, the branch or what it is doing; none for privacy. Whoever is at your door always says what they want and for how long. |
 | `groupBy` | `type` \| `project` \| `none` | `"type"` | Side by side at the desks: the same kind of agent, the same project, or as they arrive. |
@@ -169,6 +189,8 @@ Options: those of the widget (to set the visit apart from it: another office, ot
 | | |
 |---|---|
 | Every office of the week | [Monday](docs/days/1-modern.png) · [Tuesday](docs/days/2-nordic.png) · [Wednesday](docs/days/3-loft.png) · [Thursday](docs/days/4-retro.png) · [Friday](docs/days/5-tropical.png) · [Saturday](docs/days/6-cabin.png) · [Sunday](docs/days/7-space.png) |
+| High definition, the week | [Monday](docs/days/hd-1-modern.webp) ([night](docs/days/hd-1-modern-night.webp)) · [Tuesday](docs/days/hd-2-nordic.webp) ([night](docs/days/hd-2-nordic-night.webp)) · [Wednesday](docs/days/hd-3-loft.webp) ([night](docs/days/hd-3-loft-night.webp)) · [Thursday](docs/days/hd-4-retro.webp) ([night](docs/days/hd-4-retro-night.webp)) · [Friday](docs/days/hd-5-tropical.webp) ([night](docs/days/hd-5-tropical-night.webp)) · [Saturday](docs/days/hd-6-cabin.webp) ([night](docs/days/hd-6-cabin-night.webp)) · [Sunday](docs/days/hd-7-space.webp) ([night](docs/days/hd-7-space-night.webp)) |
+| High definition, more | [Christmas](docs/hd-christmas.webp) · [rain](docs/hd-rain.webp) |
 | Light | [night](docs/night.png) · [sunset](docs/sunset.png) |
 | Weather | [rain](docs/rain.png) · [snow](docs/snow.png) · [fog](docs/fog.png) · [storm](docs/storm.png) |
 | Small screens | [320×240](docs/door.png) · [172×320](docs/door-esp32.png) |
@@ -183,7 +205,9 @@ They are painted by Kiosko's own compositor with the sample office (made-up sess
 
 ## Art
 
-The offices, the people and the decorations were **generated with AI** (Google Gemini's image model), then cut and reduced to a palette by `scripts/prepare-art.py` and `scripts/prepare-deco.py`; the two poses of 0.2 (on the phone, sitting and waiting) and the pizza box by `scripts/prepare-extra.py`, from the sheets and prompts in `scripts/extra/`. See [NOTICE](NOTICE).
+The high definition office was modelled, lit and rendered by this plugin's own code (`scripts/hd/`: a modelling kit and a path tracer in JavaScript, nothing else), into `assets/hd/`.
+
+Pixel art: the offices, the people and the decorations were **generated with AI** (Google Gemini's image model), then cut and reduced to a palette by `scripts/prepare-art.py` and `scripts/prepare-deco.py`; the two poses of 0.2 (on the phone, sitting and waiting) and the pizza box by `scripts/prepare-extra.py`, from the sheets and prompts in `scripts/extra/`. See [NOTICE](NOTICE).
 
 ## Development
 

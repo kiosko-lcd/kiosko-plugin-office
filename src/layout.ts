@@ -39,6 +39,9 @@ export const FLOOR = 380;
 export const SEATS = [533, 638, 741, 844, 948, 1051, 1198, 1262] as const;
 /** Your door first, the queue behind it. */
 export const DOOR = [1572, 1506, 1440, 1374, 1308] as const;
+/** In high definition the meeting table is a little wider, its last seat faces left, and the queue stands further apart. */
+export const SEATS_HD = [533, 638, 741, 844, 948, 1051, 1172, 1292] as const;
+export const DOOR_HD = [1572, 1514, 1456, 1398, 1340] as const;
 /** The coffee corner, on the left. */
 export const COFFEE = [158, 212, 266] as const;
 /** The way out (and in): the door by the filing cabinets. */
@@ -166,17 +169,19 @@ const INTERN_STEP = 25;
  */
 export const SEAT_SPAN: readonly (readonly [number, number])[] = SEATS.map((x, i): readonly [number, number] => (i < 5 ? [x - 43, SEATS[i + 1]! - 43] : i === 5 ? [x - 43, x + 62] : i === 6 ? [1150, 1232] : [1232, 1285]));
 
+export const SEAT_SPAN_HD: readonly (readonly [number, number])[] = [...SEAT_SPAN.slice(0, 6), [1190, 1232], [1232, 1275]];
+
 /** Where a seat's interns stand (feet, centre), first to last: from the desk's far end towards its chair, as many as fit. */
-export function internSpots(slot: number): number[] {
-  const [lo, hi] = SEAT_SPAN[slot] ?? [SEATS[0]! - 43, SEATS[0]! + 62];
+export function internSpots(slot: number, hd = false): number[] {
+  const [lo, hi] = (hd ? SEAT_SPAN_HD : SEAT_SPAN)[slot] ?? [SEATS[0]! - 43, SEATS[0]! + 62];
   const out: number[] = [];
   for (let x = hi - INTERN_W / 2; x >= lo + INTERN_W / 2 && out.length < MAX_INTERNS; x -= INTERN_STEP) out.push(x);
   return out;
 }
 
 /** Where a seat's "+N" of interns that don't fit goes (office x): at its desk's far end. */
-export function internsMoreAt(slot: number): number {
-  const [, hi] = SEAT_SPAN[slot] ?? [0, SEATS[0]! + 62];
+export function internsMoreAt(slot: number, hd = false): number {
+  const [, hi] = (hd ? SEAT_SPAN_HD : SEAT_SPAN)[slot] ?? [0, SEATS[0]! + 62];
   return hi - 8;
 }
 
@@ -212,6 +217,8 @@ export interface LayoutOptions {
   reserved?: number | null;
   /** Sessions cheering now: those on a break cheer with a hand up. */
   cheer?: readonly string[];
+  /** The high definition office (its own seats and queue). */
+  hd?: boolean;
 }
 
 /** The sessions the office shows: not those of a kind of agent the user hid. */
@@ -277,13 +284,13 @@ export function layoutOffice(sessions: readonly SessionView[], o: LayoutOptions)
   const seated = shown.length <= SEATS.length ? shown : shown.filter(atDesk);
   const order = seatOrder(seated, o);
   order.slice(0, SEATS.length).forEach((s, i) => {
-    if (s && atDesk(s)) actors.push(make(s, 'desk', i, SEATS[i]!));
+    if (s && atDesk(s)) actors.push(make(s, 'desk', i, (o.hd ? SEATS_HD : SEATS)[i]!));
   });
   overflow.desk = order.slice(SEATS.length).filter((s) => s && atDesk(s)).length;
 
   // Your door: the longest waiting first, next to it.
   const queue = shown.filter((s) => PLACE_OF[activity.get(s.session_id)!] === 'door').sort((a, b) => a.since - b.since || (a.session_id < b.session_id ? -1 : 1));
-  queue.slice(0, DOOR.length).forEach((s, i) => actors.push(make(s, 'door', i, DOOR[i]!)));
+  queue.slice(0, DOOR.length).forEach((s, i) => actors.push(make(s, 'door', i, (o.hd ? DOOR_HD : DOOR)[i]!)));
   overflow.door = Math.max(0, queue.length - DOOR.length);
 
   // The coffee corner.
@@ -300,7 +307,7 @@ export function layoutOffice(sessions: readonly SessionView[], o: LayoutOptions)
       const n = subagentsOf(a.session);
       if (!n) continue;
       const taken = new Set([a.person, ...(reserved !== null ? [reserved] : [])]);
-      const spots = internSpots(a.slot);
+      const spots = internSpots(a.slot, !!o.hd);
       for (let k = 0; k < Math.min(n, spots.length); k++) {
         const start = hashString(`${a.id}~${k}`) % PEOPLE.length;
         let person = start;

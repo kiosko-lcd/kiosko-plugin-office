@@ -56,6 +56,8 @@ export interface Needs {
   people: readonly number[];
   /** People who need their extra poses (on the phone, sitting waiting). */
   extra?: readonly number[];
+  /** The high definition office: just these files (see hd.ts), nothing of the above. */
+  files?: readonly string[];
 }
 
 /** Everything of one or more offices (tests and scripts that paint several days and lights). */
@@ -119,8 +121,17 @@ const extraName = (person: number) => `people-${String(person).padStart(2, '0')}
 
 /** The names of the pictures these needs ask for. */
 export function namesOf(n: Needs): string[] {
+  if (n.files) return [...n.files];
   return [...(n.day ? [dayName(n.style)] : []), ...(n.night ? [nightName(n.style)] : []), ...(n.sky ? [skyName(n.style)] : []), ...n.people.map(personName), ...(n.extra ?? []).map(extraName)];
 }
+
+/** The pixel-art pictures and the high definition ones may be in use at once (a small screen and a bar): each asks for its own, and lets the other's go only when nothing has asked for them for a while. */
+const isHd = (name: string) => name.startsWith('hd/');
+const askedAt = { pixel: 0, hd: 0 };
+const OTHER_IDLE_MS = 5 * 60_000;
+/** When each high definition picture was last asked for: kept a while, as people come and go between poses, and another screen may show another office (each dropping the other's, neither would ever have its own decoded). */
+const sheetUsed = new Map<string, number>();
+const SHEET_IDLE_MS = 5 * 60_000;
 
 /** Lets go of the offices' pictures these needs don't ask for, and of people not painted for a while. */
 function keepOnly(n: Needs, now = Date.now()): void {
@@ -128,8 +139,17 @@ function keepOnly(n: Needs, now = Date.now()): void {
   for (const p of n.extra ?? []) lastUsed.set(p, now);
   if (keepAll) return;
   const wanted = new Set(namesOf(n));
+  const mine = n.files ? 'hd' : 'pixel', other = n.files ? 'pixel' : 'hd';
+  askedAt[mine] = now;
+  const leaveOther = now - askedAt[other] < OTHER_IDLE_MS;
+  for (const name of n.files ?? []) sheetUsed.set(name, now);
   for (const key of [...cache.keys(), ...pending.keys()]) {
     if (wanted.has(key) || key.startsWith('deco-')) continue;
+    if (isHd(key) !== !!n.files && leaveOther) continue;
+    if (isHd(key)) {
+      if (now - (sheetUsed.get(key) ?? 0) < SHEET_IDLE_MS) continue;
+      sheetUsed.delete(key);
+    }
     if (key.startsWith('people-')) {
       // people-NN.png and people-NN-x.png: let go with the person.
       const person = Number(key.slice(7, 9));
@@ -153,6 +173,11 @@ export function artReady(n: Needs): boolean {
   return ok;
 }
 
+/** Whether what a frame needs is decoded already: only looks, neither decodes nor lets go of anything. */
+export function artHeld(n: Needs): boolean {
+  return namesOf(n).every((name) => cache.get(name) !== undefined);
+}
+
 /**
  * Decodes what a frame needs and waits for it (`fetch`, an interlude's
  * `prepare`); given offices, all of each and every person, kept for good
@@ -172,6 +197,11 @@ export async function preloadArt(a: Pick<CanvasApi, 'loadImage'>, what: readonly
 
 export function officePicture(style: Style, when: 'day' | 'night'): Image | null {
   return get(when === 'day' ? dayName(style) : nightName(style));
+}
+
+/** A picture by its file (null while it is being decoded). */
+export function pictureOf(name: string): Image | null {
+  return get(name);
 }
 
 export function skyMask(style: Style): Image | null {
@@ -207,6 +237,8 @@ export function forgetPictures(): void {
   cache.clear();
   pending.clear();
   lastUsed.clear();
+  sheetUsed.clear();
+  askedAt.pixel = askedAt.hd = 0;
   keepAll = false;
 }
 
