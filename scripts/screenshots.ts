@@ -14,7 +14,7 @@
  *   node --conditions=source scripts/screenshots.ts
  *   node --conditions=source scripts/screenshots.ts hd    (only the high definition ones)
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { Registry, composeWidget, normalize } from '@kiosko/core';
 import * as kit from '@loksly/lcd-canvas-kit';
@@ -91,6 +91,32 @@ async function shotHd(file: string, now: number, o: Parameters<typeof shot>[4] =
   console.log(`docs/${file}`);
 }
 
+/** Both looks in one picture: the left of `pixel` and the right of `hd`, cut on a slant. Kept in `pixel`. */
+async function both(pixel: string, hd: string): Promise<void> {
+  const [a, b] = await Promise.all([pixel, hd].map((f) => loadImage(readFileSync(new URL(f, out)))));
+  const c = createCanvas(a!.width, a!.height);
+  const g = c.getContext('2d');
+  g.drawImage(a!, 0, 0);
+  const [top, bottom] = [c.width * 0.595, c.width * 0.535];
+  g.save();
+  g.beginPath();
+  g.moveTo(top, 0);
+  g.lineTo(c.width, 0);
+  g.lineTo(c.width, c.height);
+  g.lineTo(bottom, c.height);
+  g.closePath();
+  g.clip();
+  g.drawImage(b!, 0, 0);
+  g.restore();
+  g.strokeStyle = '#fff';
+  g.lineWidth = 5;
+  g.beginPath();
+  g.moveTo(top, 0);
+  g.lineTo(bottom, c.height);
+  g.stroke();
+  writeFileSync(new URL(pixel, out), c.toBuffer('image/png'));
+}
+
 // High definition: a morning, a night, bored after a while, and the week.
 await shotHd('hd-office.webp', WEDNESDAY);
 await shotHd('hd-night.webp', Date.parse('2026-12-07T21:40:00'), { code: 0 });
@@ -104,8 +130,9 @@ for (const [i, style] of STYLES.entries()) await shotHd(`days/hd-${i + 1}-${styl
 for (const [i, style] of STYLES.entries()) await shotHd(`days/hd-${i + 1}-${style}-night.webp`, Date.parse('2026-12-07T21:40:00') + i * DAY, { scale: 2 / 3 });
 if (onlyHd) process.exit(0);
 
-// The store's picture of the widget, and the small screens.
+// The store's picture of the widget (both looks), and the small screens.
 shot('office.png', WEDNESDAY, 1920, 462);
+await both('office.png', 'hd-office.webp');
 shot('door.png', WEDNESDAY, 320, 240);
 shot('door-esp32.png', WEDNESDAY, 172, 320);
 shot('labels-branch.png', WEDNESDAY, 1920, 462, { options: { labels: 'branch' }, scale: 2 / 3 });
