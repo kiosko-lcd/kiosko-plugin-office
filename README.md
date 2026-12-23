@@ -1,10 +1,10 @@
 # kiosko-plugin-office
 
-Your AI agent sessions as office workers in pixel art: what needs you queues at your door. Seven offices, the sun and the weather of your place in the windows. From 0.2, the office knows about your house and your work too: you at your desk (on the phone during a call, out when you are not home), the server rack blinking with your pipelines, the coffee pot with your AI quota, and a cheer when a session finishes well.
+Your AI agent sessions as office workers, in pixel art or in high definition: what needs you queues at your door. Seven offices, the sun and the weather of your place in the windows. From 0.2, the office knows about your house and your work too: you at your desk (on the phone during a call, out when you are not home), the server rack blinking with your pipelines, the coffee pot with your AI quota, and a cheer when a session finishes well.
 
 A plugin for [Kiosko](https://github.com/kiosko-lcd/kiosko), the widget mosaic for small USB LCD panels.
 
-![Office](docs/office.png)
+![The office, half in pixel art and half in high definition](docs/office.png)
 
 **Two looks, one switch** (`graphics`): pixel art, which costs next to nothing to paint, or the same office in **high definition**, an illustration that moves: ink, brush strokes and the light of each lamp.
 

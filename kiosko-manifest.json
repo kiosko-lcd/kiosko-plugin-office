@@ -9,13 +9,13 @@
     "zh-Hant": "辦公室",
     "zh-Hans": "办公室"
   },
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": {
-    "en": "Your AI agent sessions as office workers in pixel art: what needs you queues at your door. Seven offices, the sun and the weather of your place in the windows.",
-    "es": "Tus sesiones de agentes IA como oficinistas en pixel art: lo que te reclama hace cola en tu puerta. Siete oficinas, con el sol y el tiempo de tu ciudad en las ventanas.",
-    "de": "Deine KI-Agenten-Sitzungen als Büroangestellte in Pixel-Art: Was dich braucht, steht an deiner Tür Schlange. Sieben Büros, Sonne und Wetter deines Ortes in den Fenstern.",
-    "zh-Hant": "把 AI 代理工作階段變成像素風上班族：需要你的人在你門口排隊。七間辦公室，窗外是你所在地的太陽與天氣。",
-    "zh-Hans": "把 AI 智能体会话变成像素风上班族：需要你的人在你门口排队。七间办公室，窗外是你所在地的太阳与天气。"
+    "en": "Your AI agent sessions as office workers, in pixel art or in high definition: what needs you queues at your door. Seven offices, the sun and the weather of your place in the windows.",
+    "es": "Tus sesiones de agentes IA como oficinistas, en pixel art o en alta definición: lo que te reclama hace cola en tu puerta. Siete oficinas, con el sol y el tiempo de tu ciudad en las ventanas.",
+    "de": "Deine KI-Agenten-Sitzungen als Büroangestellte, in Pixel-Art oder in High Definition: Was dich braucht, steht an deiner Tür Schlange. Sieben Büros, Sonne und Wetter deines Ortes in den Fenstern.",
+    "zh-Hant": "把 AI 代理工作階段變成上班族（像素風或高畫質）：需要你的人在你門口排隊。七間辦公室，窗外是你所在地的太陽與天氣。",
+    "zh-Hans": "把 AI 智能体会话变成上班族（像素风或高清）：需要你的人在你门口排队。七间办公室，窗外是你所在地的太阳与天气。"
   },
   "author": "Kiosko",
   "license": "MIT",
@@ -36,7 +36,8 @@
     "zh-Hans"
   ],
   "categories": [
-    "agents"
+    "agents",
+    "scene"
   ],
   "tags": [
     "agents",
@@ -117,11 +118,11 @@
         "zh-Hans": "办公室"
       },
       "description": {
-        "en": "Your AI agent sessions as office workers in pixel art: typing at their desks, thinking, on a coffee break, slumped when stuck; what needs you queues at your office door, the longest waiting closest. The sun and the weather of your place in the windows.",
-        "es": "Tus sesiones de agentes IA como oficinistas en pixel art: tecleando en su mesa, pensando, de café, derrumbados si se atascan; lo que te reclama hace cola en la puerta de tu despacho, más cerca cuanto más espera. El sol y el tiempo de tu ciudad en las ventanas.",
-        "de": "Deine KI-Agenten-Sitzungen als Büroangestellte in Pixel-Art: tippend am Schreibtisch, nachdenkend, in der Kaffeepause, zusammengesunken, wenn sie festhängen; was dich braucht, steht an deiner Bürotür Schlange, wer am längsten wartet, ganz vorn. Sonne und Wetter deines Ortes in den Fenstern.",
-        "zh-Hant": "把 AI 代理工作階段變成像素風的上班族：在座位上打字、思考、喝咖啡休息、卡住時癱在椅子上；需要你的人會在你辦公室門口排隊，等越久站越前面。窗外是你所在地的太陽與天氣。",
-        "zh-Hans": "把 AI 智能体会话变成像素风的上班族：在座位上打字、思考、喝咖啡休息、卡住时瘫在椅子上；需要你的人会在你办公室门口排队，等越久站越前面。窗外是你所在地的太阳与天气。"
+        "en": "Your AI agent sessions as office workers, in pixel art or in high definition: typing at their desks, thinking, on a coffee break, slumped when stuck; what needs you queues at your office door, the longest waiting closest. The sun and the weather of your place in the windows.",
+        "es": "Tus sesiones de agentes IA como oficinistas, en pixel art o en alta definición: tecleando en su mesa, pensando, de café, derrumbados si se atascan; lo que te reclama hace cola en la puerta de tu despacho, más cerca cuanto más espera. El sol y el tiempo de tu ciudad en las ventanas.",
+        "de": "Deine KI-Agenten-Sitzungen als Büroangestellte, in Pixel-Art oder in High Definition: tippend am Schreibtisch, nachdenkend, in der Kaffeepause, zusammengesunken, wenn sie festhängen; was dich braucht, steht an deiner Bürotür Schlange, wer am längsten wartet, ganz vorn. Sonne und Wetter deines Ortes in den Fenstern.",
+        "zh-Hant": "把 AI 代理工作階段變成上班族（像素風或高畫質）：在座位上打字、思考、喝咖啡休息、卡住時癱在椅子上；需要你的人會在你辦公室門口排隊，等越久站越前面。窗外是你所在地的太陽與天氣。",
+        "zh-Hans": "把 AI 智能体会话变成上班族（像素风或高清）：在座位上打字、思考、喝咖啡休息、卡住时瘫在椅子上；需要你的人会在你办公室门口排队，等越久站越前面。窗外是你所在地的太阳与天气。"
       },
       "icon": "building-2",
       "category": "agents",
@@ -1742,11 +1743,11 @@
     "memoryMb": 30,
     "cpu": "medium",
     "note": {
-      "en": "Today’s office and the people in it, decoded (about 10 MB; some 55 MB more in high definition); the visit paints 6 frames a second while it plays.",
-      "es": "La oficina de hoy y las personas que hay en ella, decodificadas (unos 10 MB; unos 55 MB más en alta definición); la visita pinta 6 fotogramas por segundo mientras dura.",
-      "de": "Das heutige Büro und die Personen darin, dekodiert (etwa 10 MB; in High Definition rund 55 MB mehr); der Besuch malt 6 Bilder pro Sekunde, solange er läuft.",
-      "zh-Hant": "今天的辦公室和裡面的人物圖片（約 10 MB；高畫質約再多 55 MB）；插播播放時每秒繪製 6 格。",
-      "zh-Hans": "今天的办公室和里面的人物图片（约 10 MB；高清约再多 55 MB）；插播播放时每秒绘制 6 帧。"
+      "en": "Today’s office and the people in it, decoded (about 10 MB; some 80 MB more in high definition); the visit paints 6 frames a second while it plays.",
+      "es": "La oficina de hoy y las personas que hay en ella, decodificadas (unos 10 MB; unos 80 MB más en alta definición); la visita pinta 6 fotogramas por segundo mientras dura.",
+      "de": "Das heutige Büro und die Personen darin, dekodiert (etwa 10 MB; in High Definition rund 80 MB mehr); der Besuch malt 6 Bilder pro Sekunde, solange er läuft.",
+      "zh-Hant": "今天的辦公室和裡面的人物圖片（約 10 MB；高畫質約再多 80 MB）；插播播放時每秒繪製 6 格。",
+      "zh-Hans": "今天的办公室和里面的人物图片（约 10 MB；高清约再多 80 MB）；插播播放时每秒绘制 6 帧。"
     }
   }
 }
