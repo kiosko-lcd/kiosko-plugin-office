@@ -7,8 +7,8 @@
  * when someone sits there, your office when you are in, the rack in green
  * or red).
  *
- * Whoever has waited (or rested) for long gets bored: a game, a tower of
- * bricks, juggling, a dance, a nap on a beanbag; only naps and the console
+ * Whoever has waited (or rested) for long gets bored: a game, a set of
+ * bricks (theirs to keep on their desk), juggling, a dance, a nap on a beanbag; only naps and the console
  * at night. An office cat comes and goes.
  *
  * It costs more than the pixel-art one: its layers are kept at the tile's
@@ -24,7 +24,8 @@ import { cupStep, paperStep } from './desk.ts';
 import { hashString } from './hash.ts';
 import { BOSS, EXIT, FLOOR, INTERN_FLOOR, INTERN_SCALE, POSE, SEATS_HD, WORLD, type Actor, type Pose } from './layout.ts';
 import { mix, skyColors } from './light.ts';
-import { alpha, figuresOf, flashAt, nightStep, type Box, type Motion, type NeedsInput, type SceneInput, type Transform } from './scene.ts';
+import type { Box, Transform } from './building.ts';
+import { alpha, figuresOf, flashAt, nightStep, type Motion, type NeedsInput, type SceneInput } from './scene.ts';
 import { WORDS } from './words.ts';
 
 /** [sx, sy, w, h, x, y, head x, head y, neck x, neck y]: its place in its sheet, and from its feet. */
@@ -67,8 +68,23 @@ export function moodOf(a: Pick<Actor, 'id' | 'pose' | 'place' | 'session'>, now:
   return list[(hashString(a.id) + Math.floor(bored / PASTIME_MS)) % list.length]!;
 }
 
-/** How far the tower of bricks is, 0..7: it grows while the pastime lasts. */
-export function towerStep(since: number, now: number): number {
+/** The sets of bricks there are: whoever builds has one of their own, and another the next time. */
+export const SETS = ['castle', 'rocket', 'robot', 'ship', 'dino', 'lighthouse'] as const;
+export type BrickSet = (typeof SETS)[number];
+const setOf = (id: string, pastime: number): BrickSet => SETS[((hashString(id) >>> 4) + Math.floor(pastime / PASTIMES.length)) % SETS.length]!;
+
+/** The set someone is building, or built in this wait and has beside them: how far it is, 0..7. */
+export function buildOf(a: Pick<Actor, 'id' | 'pose' | 'place' | 'session'>, now: number): { set: BrickSet; step: number } | null {
+  if (a.place === 'desk') return null;
+  const from = a.session.since + BORED_AFTER_MS, last = Math.floor((now - from) / PASTIME_MS);
+  if (last >= 0 && moodOf(a, now) === 'bricks') return { set: setOf(a.id, last), step: buildStep(a.session.since, now) };
+  // The latest one: no need to look further back than a night.
+  for (let k = last - 1; k >= Math.max(0, last - 80); k--) if (moodOf(a, from + (k + 1) * PASTIME_MS - 1) === 'bricks') return { set: setOf(a.id, k), step: 7 };
+  return null;
+}
+
+/** How far a set of bricks is, 0..7: it grows while the pastime lasts. */
+export function buildStep(since: number, now: number): number {
   const into = Math.max(0, now - since - BORED_AFTER_MS) % PASTIME_MS;
   return Math.min(7, Math.floor((into / PASTIME_MS) * 8));
 }
@@ -112,7 +128,7 @@ export const stepOf = (m: Motion | undefined, now: number): number => (m && m.ki
 /** How far a whole step cycle takes a person, office pixels. */
 const STRIDE = 78;
 
-type Moment = Pick<NeedsInput, 'layout' | 'motion' | 'you' | 'now' | 'light'>;
+type Moment = Pick<NeedsInput, 'fine' | 'layout' | 'motion' | 'you' | 'now' | 'light'>;
 
 /** Everyone in this frame, back to front, you included. */
 export function hdFigures(input: Moment): HdFigure[] {
@@ -148,7 +164,7 @@ export function hdFigures(input: Moment): HdFigure[] {
     const shift = a ? a.slot : f.intern ? hashString(f.id) % 12 : 0;
     let frame = frameOf(pose, i, shift);
     const k = i % 24;
-    if (a && a.id === stretcher && k >= 6 && k < 18 && pictureOf(sheetOf(a.person, 'stretch', nightStep(input.light.night) >= 0.5 ? 'night' : 'day'))) {
+    if (a && a.id === stretcher && k >= 6 && k < 18 && pictureOf(sheetOf(hdDir(input), a.person, 'stretch', nightStep(input.light.night) >= 0.5 ? 'night' : 'day'))) {
       pose = 'stretch';
       frame = k < 8 || k >= 16 ? 0 : k < 10 || k >= 14 ? 2 : 1;
     }
@@ -192,10 +208,22 @@ export function hdLabelRect(tr: Transform, f: Pick<HdFigure, 'person' | 'pose' |
 // ---------- The pictures a frame needs ----------
 
 type When = 'day' | 'night';
-const sheetOf = (person: number, pose: HdPose, when: When) => `hd/p${String(person).padStart(2, '0')}${WORK.has(pose) ? '' : '-x'}-${when}.webp`;
+/**
+ * On a screen that shows the office much larger than its pictures (4K), others
+ * twice their size: the same names in a folder of their own, everything in
+ * them at the same places times two.
+ */
+const FINE_FROM = 1.3;
+export const isFine = (s: number): boolean => s > FINE_FROM;
+/** Where a frame's pictures are. */
+export const hdDir = (i: { fine?: boolean | undefined }): string => (i.fine ? 'hd/2x' : 'hd');
+/** How many of its pixels are one of the office's. */
+const finer = (name: string) => (name.startsWith('hd/2x/') ? 2 : 1);
+
+const sheetOf = (dir: string, person: number, pose: HdPose, when: When) => `${dir}/p${String(person).padStart(2, '0')}${WORK.has(pose) ? '' : '-x'}-${when}.webp`;
 const LAND_BY_NIGHT = (style: Style) => style !== 'space';
 const AURORA = new Set<Style>(['nordic', 'cabin']);
-const auroraIn = (i: Pick<SceneInput, 'style' | 'light' | 'sky' | 'paintSky'>) => i.paintSky && AURORA.has(i.style) && nightStep(i.light.night) > 0.8 && i.sky.clouds < 0.4;
+export const auroraIn = (i: Pick<SceneInput, 'style' | 'light' | 'sky' | 'paintSky'>) => i.paintSky && AURORA.has(i.style) && nightStep(i.light.night) > 0.8 && i.sky.clouds < 0.4;
 
 /** How strong the sun comes in, 0..1. */
 export function sunIn(i: Pick<SceneInput, 'style' | 'light' | 'sky' | 'paintSky'>): number {
@@ -208,14 +236,14 @@ export function sunIn(i: Pick<SceneInput, 'style' | 'light' | 'sky' | 'paintSky'
 export function hdNeeds(input: NeedsInput): Needs {
   const night = nightStep(input.light.night), style = input.style;
   const whens: When[] = [...(night < 1 ? (['day'] as const) : []), ...(night > 0 ? (['night'] as const) : [])];
-  const files = new Set<string>([`hd/${style}-lights.webp`]);
+  const dir = hdDir(input), files = new Set<string>([`${dir}/${style}-lights.webp`]);
   for (const w of whens) {
-    files.add(`hd/${style}-${w}.webp`).add(`hd/things-${w}.webp`);
-    files.add(`hd/${style}-land-${LAND_BY_NIGHT(style) ? w : 'day'}.webp`);
+    files.add(`${dir}/${style}-${w}.webp`).add(`${dir}/things-${w}.webp`);
+    files.add(`${dir}/${style}-land-${LAND_BY_NIGHT(style) ? w : 'day'}.webp`);
   }
-  if (sunIn(input) > 0) files.add(`hd/${style}-sun.webp`);
+  if (sunIn(input) > 0) files.add(`${dir}/${style}-sun.webp`);
   if (auroraIn(input)) files.add(`hd/${style}-aurora.webp`);
-  for (const f of hdFigures(input)) for (const w of whens) files.add(sheetOf(f.person, f.pose, w));
+  for (const f of hdFigures(input)) for (const w of whens) files.add(sheetOf(dir, f.person, f.pose, w));
   return { style, day: night < 1, night: night > 0, sky: false, people: [], files: [...files] };
 }
 
@@ -234,7 +262,7 @@ interface Layers {
   stale?: boolean;
 }
 const kept = new Map<string, Layers>();
-/** Sizes kept: with fewer than the screens there are, each would compose its layers again every frame. */
+/** Tiles kept (each with its floors): with fewer than the screens there are, each would compose its layers again every frame. */
 const MAX_KEPT = 4;
 
 /** Forget the layers (tests). */
@@ -242,7 +270,7 @@ export function forgetLayers(): void {
   kept.clear();
 }
 
-function rng(seed: number): () => number {
+export function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -256,7 +284,7 @@ function rng(seed: number): () => number {
 /** Where the windows are, top and bottom (office pixels): the view's strip. */
 const VIEW = { y: 84, h: 260 } as const;
 
-function glowSpot(g: Graphics, x: number, y: number, r: number, color: string, a: number): void {
+export function glowSpot(g: Graphics, x: number, y: number, r: number, color: string, a: number): void {
   const q = g.createRadialGradient(x, y, 0, x, y, r);
   q.addColorStop(0, alpha(color, a));
   q.addColorStop(0.35, alpha(color, a * 0.4));
@@ -265,9 +293,18 @@ function glowSpot(g: Graphics, x: number, y: number, r: number, color: string, a
   g.fillRect(x - r, y - r, r * 2, r * 2);
 }
 
-/** The sky and the view, in office pixels (the context is already scaled). */
-function paintView(g: Graphics, input: SceneInput, land: { day: Image | null; night: Image | null; aurora: Image | null }): void {
+/** What glows on the horizon by night. */
+const HORIZON: Partial<Record<Style, string>> = { loft: '#c4705c', modern: '#7a5cb8', nordic: '#2f7f96', tropical: '#b0527a', cabin: '#40639c' };
+
+/**
+ * The sky and the view, in office pixels (the context is already scaled).
+ * `tall`: how much of the sky is seen, when it is more than the windows'
+ * (over the roof): stars and clouds go on down there.
+ */
+export function paintView(g: Graphics, input: SceneInput, land: { day: Image | null; night: Image | null; aurora: Image | null }, tall = 0): void {
   const { sky, light, style } = input;
+  const deep = Math.max(VIEW.h, tall);
+  const all = () => g.fillRect(-WORLD.w, 0, WORLD.w * 3, WORLD.h + tall);
   const night = nightStep(light.night);
   if (style === 'space') {
     const img = land.day ?? land.night;
@@ -281,11 +318,25 @@ function paintView(g: Graphics, input: SceneInput, land: { day: Image | null; ni
     top = mix(mix(top, '#5b2f9e', 0.55), '#0b0524', night * 0.8);
     bottom = mix(mix(bottom, '#ff9cc0', 0.6), '#5a1a6e', night * 0.75);
   }
-  const grad = g.createLinearGradient(0, VIEW.y, 0, VIEW.y + VIEW.h * 0.85);
+  const grad = g.createLinearGradient(0, VIEW.y, 0, VIEW.y + deep * 0.85);
   grad.addColorStop(0, top);
   grad.addColorStop(1, bottom);
   g.fillStyle = grad;
-  g.fillRect(0, 0, WORLD.w, WORLD.h);
+  all();
+  // By night the horizon glows with what is under it: the city, the last of the dusk.
+  const horizon = (a: number) => {
+    const c = HORIZON[style];
+    if (!c || night <= 0) return;
+    const q = g.createLinearGradient(0, VIEW.y + 90, 0, VIEW.y + deep * 0.85);
+    q.addColorStop(0, alpha(c, 0));
+    q.addColorStop(0.5, alpha(c, a * 0.3 * night));
+    q.addColorStop(1, alpha(c, a * night));
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = q;
+    all();
+    g.globalCompositeOperation = 'source-over';
+  };
+  horizon(0.5);
   const r = rng(hashString(style) ^ 0x51ed);
   const dark = Math.max(0, (night - 0.5) * 2) * Math.max(0, 1 - clouds * 1.6);
   if (dark > 0) {
@@ -297,6 +348,15 @@ function paintView(g: Graphics, input: SceneInput, land: { day: Image | null; ni
       g.fill();
       if (m > 0.965) glowSpot(g, x, y, 7, '#cfdcff', dark * 0.5);
     }
+    // More of them where there is more sky.
+    const more = rng(977);
+    for (let i = 0; i < (tall > 200 ? tall * 0.9 : 0); i++) {
+      const m = more();
+      g.fillStyle = `rgba(255,250,238,${(dark * (0.2 + m * 0.6)).toFixed(3)})`;
+      g.beginPath();
+      g.arc(more() * WORLD.w, VIEW.y + 150 + more() * tall, 0.45 + m * m * 0.85, 0, Math.PI * 2);
+      g.fill();
+    }
     if (land.aurora) {
       g.globalCompositeOperation = 'lighter';
       g.globalAlpha = dark;
@@ -305,12 +365,12 @@ function paintView(g: Graphics, input: SceneInput, land: { day: Image | null; ni
       g.globalCompositeOperation = 'source-over';
     }
     const mx = style === 'retro' ? -500 : 872, my = 128;
-    glowSpot(g, mx, my, 90, '#b9c9ff', dark * 0.42);
+    glowSpot(g, mx, my, 130, '#b9c9ff', dark * 0.42);
     g.fillStyle = alpha('#f4f1e4', dark);
     g.beginPath();
-    g.arc(mx, my, 11, 0, Math.PI * 2);
+    g.arc(mx, my, 16, 0, Math.PI * 2);
     g.fill();
-    for (const [x, y, q] of [[-4, -2, 2.6], [3, 3, 3.2], [4, -5, 1.6]] as const) {
+    for (const [x, y, q] of [[-6, -3, 3.8], [4, 4, 4.6], [6, -7, 2.4]] as const) {
       g.fillStyle = alpha('#cfcab8', dark * 0.7);
       g.beginPath();
       g.arc(mx + x, my + y, q, 0, Math.PI * 2);
@@ -351,7 +411,7 @@ function paintView(g: Graphics, input: SceneInput, land: { day: Image | null; ni
     }
     if (clouds > 0.7) {
       g.fillStyle = alpha(mix(lit, shade, 0.5), (clouds - 0.7) * 1.4);
-      g.fillRect(0, 0, WORLD.w, WORLD.h);
+      all();
     }
   }
   if (land.day && night < 1) g.drawImage(land.day, 0, VIEW.y, WORLD.w, VIEW.h);
@@ -359,6 +419,7 @@ function paintView(g: Graphics, input: SceneInput, land: { day: Image | null; ni
     g.globalAlpha = night;
     g.drawImage(land.night, 0, VIEW.y, WORLD.w, VIEW.h);
     g.globalAlpha = 1;
+    horizon(0.1);
   }
   if (!input.paintSky) return;
   // Under clouds the view loses its colour; at dusk it turns golden.
@@ -369,7 +430,7 @@ function paintView(g: Graphics, input: SceneInput, land: { day: Image | null; ni
     h.addColorStop(0, alpha(c, a * 0.4));
     h.addColorStop(1, alpha(c, a));
     g.fillStyle = h;
-    g.fillRect(0, 0, WORLD.w, WORLD.h);
+    all();
   }
   const fog = Math.max(sky.fog, sky.snow * 0.45, sky.rain * 0.35);
   if (fog > 0) {
@@ -378,26 +439,26 @@ function paintView(g: Graphics, input: SceneInput, land: { day: Image | null; ni
     f.addColorStop(0, alpha(veil, 0.35 * fog));
     f.addColorStop(1, alpha(veil, 0.94 * fog));
     g.fillStyle = f;
-    g.fillRect(0, 0, WORLD.w, WORLD.h);
+    all();
   }
 }
 
 /** `at`: the seats with someone at them (their screens and lamps are on). */
 function layersFor(input: SceneInput, box: Box, tr: Transform, at: readonly number[]): Layers | null {
-  const w = Math.max(1, Math.round(box.w)), h = Math.max(1, Math.round(box.h)), size = `${w}x${h}`;
-  const { style, light, sky } = input;
+  const w = Math.max(1, Math.round(box.w)), h = Math.max(1, Math.round(box.h)), size = input.floor?.key ?? `${w}x${h}`;
+  const { style, light, sky } = input, dir = hdDir(input);
   const night = nightStep(light.night), sun = sunIn(input), warm = Math.round(light.warmth * 12) / 12;
-  const day = night < 1 ? pictureOf(`hd/${style}-day.webp`) : null, dark = night > 0 ? pictureOf(`hd/${style}-night.webp`) : null;
-  const landDay = night < 1 || style === 'space' ? pictureOf(`hd/${style}-land-day.webp`) : null, landNight = night > 0 && LAND_BY_NIGHT(style) ? pictureOf(`hd/${style}-land-night.webp`) : null;
-  const lights = pictureOf(`hd/${style}-lights.webp`), rays = sun > 0 ? pictureOf(`hd/${style}-sun.webp`) : null, aurora = auroraIn(input) ? pictureOf(`hd/${style}-aurora.webp`) : null;
+  const day = night < 1 ? pictureOf(`${dir}/${style}-day.webp`) : null, dark = night > 0 ? pictureOf(`${dir}/${style}-night.webp`) : null;
+  const landDay = night < 1 || style === 'space' ? pictureOf(`${dir}/${style}-land-day.webp`) : null, landNight = night > 0 && LAND_BY_NIGHT(style) ? pictureOf(`${dir}/${style}-land-night.webp`) : null;
+  const lights = pictureOf(`${dir}/${style}-lights.webp`), rays = sun > 0 ? pictureOf(`${dir}/${style}-sun.webp`) : null, aurora = auroraIn(input) ? pictureOf(`hd/${style}-aurora.webp`) : null;
   let k = kept.get(size);
   /** Another light's picture isn't there yet: the layers composed before stand in. */
   const missing = (night < 1 && !day) || (night > 0 && !dark) || !lights || (sun > 0 && !rays) || !(landDay || landNight);
   if (missing) return k && k.roomKey.startsWith(`${style}|`) ? { ...k, stale: true } : null;
-  if (!k) k = { skyKey: '', roomKey: '', glowKey: '', sky: createCanvas(w, h), room: createCanvas(w, h), glow: createCanvas(w, h), flat: createCanvas(w, h), flatKey: '' };
+  if (!k || k.sky.width !== w || k.sky.height !== h) k = { skyKey: '', roomKey: '', glowKey: '', sky: createCanvas(w, h), room: createCanvas(w, h), glow: createCanvas(w, h), flat: createCanvas(w, h), flatKey: '' };
   kept.delete(size);
   kept.set(size, k);
-  while (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value!);
+  keepTiles(kept, MAX_KEPT);
   const x = tr.ox - box.x, y = tr.oy - box.y;
   const start = (c: Canvas) => {
     const g = c.getContext('2d');
@@ -448,11 +509,12 @@ function layersFor(input: SceneInput, box: Box, tr: Transform, at: readonly numb
       }
     }
     g.globalCompositeOperation = 'lighter';
+    const q = input.fine ? 2 : 1;
     const lamp = (name: string, a: number) => {
       const l = HD.lights[style]?.[name];
       if (!l) return;
       g.globalAlpha = a;
-      g.drawImage(lights!, l[0]!, l[1]!, l[2]!, l[3]!, l[4]!, l[5]!, l[2]!, l[3]!);
+      g.drawImage(lights!, l[0]! * q, l[1]! * q, l[2]! * q, l[3]! * q, l[4]!, l[5]!, l[2]!, l[3]!);
     };
     const on = 0.35 + 0.65 * night;
     for (const s of at) lamp(`seat${s}`, on);
@@ -489,7 +551,7 @@ function dropsOf(kind: 'rain' | 'snow'): Drop[] {
 /** Falling at this frame? */
 export const fallKind = (i: Pick<SceneInput, 'paintSky' | 'style' | 'sky'>): 'rain' | 'snow' | null => (!i.paintSky || i.style === 'space' ? null : i.sky.snow > 0 ? 'snow' : i.sky.rain > 0 ? 'rain' : null);
 
-function paintFallHd(g: Graphics, input: SceneInput, tr: Transform, t: number): void {
+export function paintFallHd(g: Graphics, input: SceneInput, tr: Transform, t: number): void {
   const kind = fallKind(input);
   if (!kind) return;
   const amount = kind === 'snow' ? input.sky.snow : input.sky.rain, list = dropsOf(kind), n = Math.round(180 + amount * (list.length - 180));
@@ -710,7 +772,7 @@ function put(g: Graphics, tr: Transform, night: number, name: (w: When) => strin
   const day = night < 1 ? pictureOf(name('day')) : null, dark = night > 0 ? pictureOf(name('night')) : null;
   if ((night < 1 && !day) || (night > 0 && !dark)) return false;
   const k = tr.s * (o.scale ?? 1), X = tr.ox + x * tr.s, Y = Math.round(tr.oy + feet * tr.s + c[5]! * k), w = c[2]! * k, h = c[3]! * k;
-  const a = o.alpha ?? 1;
+  const a = o.alpha ?? 1, q = finer(name(day ? 'day' : 'night'));
   g.save();
   if (o.flip) {
     g.translate(Math.round(X - c[4]! * k), Y);
@@ -718,16 +780,41 @@ function put(g: Graphics, tr: Transform, night: number, name: (w: When) => strin
   } else g.translate(Math.round(X + c[4]! * k), Y);
   if (day) {
     g.globalAlpha = a;
-    g.drawImage(day, c[0]!, c[1]!, c[2]!, c[3]!, 0, 0, w, h);
+    g.drawImage(day, c[0]! * q, c[1]! * q, c[2]! * q, c[3]! * q, 0, 0, w, h);
   }
   if (dark) {
     g.globalAlpha = a * (day ? night : 1);
-    g.drawImage(dark, c[0]!, c[1]!, c[2]!, c[3]!, 0, 0, w, h);
+    g.drawImage(dark, c[0]! * q, c[1]! * q, c[2]! * q, c[3]! * q, 0, 0, w, h);
   }
   g.restore();
   return true;
 }
-const things = (w: When) => `hd/things-${w}.webp`;
+
+/** On top of a desk's screen, from its chair and the floor. */
+const TROPHY = { x: 56, up: 82 };
+/** At the meeting table, with laptops: in its middle. */
+const TABLE = { x: 57, up: 48 };
+
+/** Something finished: little stars around it. */
+function paintTwinkles(g: Graphics, tr: Transform, x: number, y: number, i: number): void {
+  g.save();
+  g.fillStyle = '#fff3b0';
+  for (let k = 0; k < 5; k++) {
+    // Each comes and goes three times in the loop, a moment after the last.
+    const p = ((i + k * 1.6) % 8) / 8, r = Math.sin(p * Math.PI) * (3.4 + (k % 2) * 1.6) * tr.s, a = k * 1.2566 - 0.6;
+    if (r < 0.4) continue;
+    const X = tr.ox + (x + Math.cos(a) * 31) * tr.s, Y = tr.oy + (y + Math.sin(a) * 33) * tr.s;
+    g.beginPath();
+    for (let q = 0; q < 8; q++) {
+      const b = (q * Math.PI) / 4, d = q % 2 ? r * 0.28 : r;
+      if (q) g.lineTo(X + Math.sin(b) * d, Y - Math.cos(b) * d);
+      else g.moveTo(X, Y - d);
+    }
+    g.closePath();
+    g.fill();
+  }
+  g.restore();
+}
 
 const BALLS = ['#ff4d5e', '#ffd23f', '#3ec1ff'] as const;
 function paintBalls(g: Graphics, tr: Transform, f: HdFigure, i: number): void {
@@ -856,11 +943,19 @@ function paintLeds(g: Graphics, input: SceneInput, tr: Transform, i: number | nu
 
 // ---------- The cat ----------
 
+/** Lets go of the tiles not used for longest, all their floors at once (keys: `<tile>` or `<tile>#<floor>`). */
+export function keepTiles(map: Map<string, unknown>, max: number): void {
+  const tileOf = (key: string) => key.split('#')[0]!;
+  // The last used last.
+  const tiles = [...new Set([...map.keys()].reverse().map(tileOf))];
+  for (const old of tiles.slice(max)) for (const key of [...map.keys()]) if (tileOf(key) === old) map.delete(key);
+}
+
 const CAT_SPOTS = [[452, 389], [288, 388], [1126, 389], [1862, 392]] as const;
 
 /** Where the office cat is and what it does: a new spot every quarter of an hour, a little walk now and then. */
-export function catAt(now: number, m: Motion | undefined): { x: number; y: number; pose: 'cat_walk' | 'cat_sit' | 'cat_sleep'; frame: number; flip: boolean } {
-  const h = hashString(`cat:${Math.floor(now / (15 * 60_000))}`), [x, y] = CAT_SPOTS[h % CAT_SPOTS.length]!;
+export function catAt(now: number, m: Motion | undefined, seen: { x0: number; x1: number } = { x0: 0, x1: WORLD.w }): { x: number; y: number; pose: 'cat_walk' | 'cat_sit' | 'cat_sleep'; frame: number; flip: boolean } {
+  const h = hashString(`cat:${Math.floor(now / (15 * 60_000))}`), spots = CAT_SPOTS.filter(([q]) => q - 25 > seen.x0 && q + 25 < seen.x1), [x, y] = (spots.length ? spots : CAT_SPOTS)[h % (spots.length || CAT_SPOTS.length)]!;
   const asleep = quiet(now) || (h >>> 5) % 3 === 0, i = stepOf(m, now), k = i % 24;
   if (asleep) return { x, y, pose: 'cat_sleep', frame: Math.floor(i / 12) % 2, flip: false };
   if (m?.kind === 'work' && hashString(`${m.seed ?? 0}~${Math.floor(i / 24)}`) % 3 === 0 && k > 0) {
@@ -877,6 +972,31 @@ export function catAt(now: number, m: Motion | undefined): { x: number; y: numbe
  * Paints the office and everyone in it, up to the labels: false when its
  * pictures are still being decoded (null: there is nothing to show yet).
  */
+/** The clock on the loft's wall tells the time. */
+function paintClock(g: Graphics, tr: Transform, now: number, night: number): void {
+  const d = new Date(now), m = d.getMinutes() / 60, s = tr.s;
+  g.save();
+  g.translate(tr.ox + 769.3 * s, tr.oy + 169.5 * s);
+  g.scale(s, s);
+  g.strokeStyle = g.fillStyle = mix('#2c2622', '#17131a', night);
+  g.lineCap = 'round';
+  const line = (turn: number, from: number, to: number, w: number) => {
+    const a = turn * Math.PI * 2, x = Math.sin(a), y = -Math.cos(a);
+    g.lineWidth = w;
+    g.beginPath();
+    g.moveTo(x * from, y * from);
+    g.lineTo(x * to, y * to);
+    g.stroke();
+  };
+  for (let h = 0; h < 12; h++) line(h / 12, h % 3 ? 17 : 15.5, 18, h % 3 ? 0.9 : 1.5);
+  line(((d.getHours() % 12) + m) / 12, -2, 9.5, 2.4);
+  line(m, -3, 14.5, 1.6);
+  g.beginPath();
+  g.arc(0, 0, 1.8, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
 export function paintHd(g: Graphics, box: Box, tr: Transform, input: SceneInput, figures: readonly HdFigure[]): boolean | null {
   const at = new Set(figures.filter((f) => f.actor?.place === 'desk' && f.pose !== 'walk').map((f) => f.actor!.slot));
   const k = layersFor(input, box, tr, [...at].sort());
@@ -915,6 +1035,7 @@ export function paintHd(g: Graphics, box: Box, tr: Transform, input: SceneInput,
   g.imageSmoothingEnabled = true;
   g.imageSmoothingQuality = 'high';
   let whole = true;
+  const dir = hdDir(input), things = (w: When) => `${dir}/things-${w}.webp`;
   const thing = (name: string, x: number, feet: number, o: Parameters<typeof put>[7] & { frame?: number } = {}) => {
     const c = HD.things[name]?.[o.frame ?? 0];
     if (c && !put(g, tr, night, things, c, x, feet, o)) whole = false;
@@ -924,6 +1045,7 @@ export function paintHd(g: Graphics, box: Box, tr: Transform, input: SceneInput,
     thing('thing_tree', 1156, 366);
   }
   if (input.seasons.includes('halloween')) thing('thing_pumpkins', 474, 390);
+  if (input.style === 'loft') paintClock(g, tr, input.now, night);
   paintLeds(g, input, tr, playing ? i : null);
   paintPotHd(g, input, tr);
   const you = input.you;
@@ -943,20 +1065,31 @@ export function paintHd(g: Graphics, box: Box, tr: Transform, input: SceneInput,
     if (a.place !== 'desk' || !at.has(a.slot)) continue;
     paintScreen(g, tr, a.x, a.slot === 7, a.slot > 5, a.activity === 'stuck' ? 'error' : a.activity === 'thinking' ? 'think' : 'code', lookOf(a.type, input.agents).color, hashString(a.id), i + a.slot);
     if (input.deskStuff) paintDesk(g, tr, a);
+    // What they built while they waited for you, on top of their screen (at the meeting table, on it).
+    const built = input.builds?.[a.id];
+    if (built) thing(`set_${built}`, a.x + (a.slot === 7 ? -TABLE.x : a.slot > 5 ? TABLE.x : TROPHY.x), FLOOR - (a.slot > 5 ? TABLE.up : TROPHY.up), { frame: 7, scale: 0.42 });
   }
   if (you && you.state !== 'out') paintScreen(g, tr, BOSS.x, true, false, you.state === 'call' ? 'call' : 'code', '#ffb454', 7, i);
   for (const f of figures) {
     if (f.alpha <= 0) continue;
     const c = cellOf(f);
     if (!c) continue;
-    if (f.pose === 'bricks' && f.actor) thing('tower_bricks', f.x + 27, FLOOR + 3, { frame: towerStep(f.actor.session.since, input.now), scale: 0.95 });
-    if (!put(g, tr, night, (w) => sheetOf(f.person, f.pose, w), c, f.x, FLOOR + (f.intern ? INTERN_FLOOR : 0), { flip: f.flip, alpha: f.alpha, scale: f.intern ? INTERN_SCALE : 1 })) whole = false;
+    const build = f.actor && f.pose !== 'walk' ? buildOf(f.actor, input.now) : null;
+    // Done and on to something else: a bit out of the way (a beanbag leaves no room for it).
+    if (build && f.pose !== 'sleep') {
+      const mine = f.pose === 'bricks', x = f.x + (mine ? 30 : 33), scale = mine ? 0.95 : 0.7;
+      thing(`set_${build.set}`, x, FLOOR + 3, { frame: build.step, scale });
+      if (mine && build.step === 7) paintTwinkles(g, tr, x, FLOOR - 34, playing ? i : 2);
+    }
+    if (!put(g, tr, night, (w) => sheetOf(dir, f.person, f.pose, w), c, f.x, FLOOR + (f.intern ? INTERN_FLOOR : 0), { flip: f.flip, alpha: f.alpha, scale: f.intern ? INTERN_SCALE : 1 })) whole = false;
     if (f.pose === 'juggle') paintBalls(g, tr, f, i);
     paintRank(g, tr, f);
   }
   if (input.pizza) thing('thing_pizza', 1232, FLOOR - 49, { scale: 0.8 });
-  const cat = catAt(input.now, m);
-  thing(cat.pose, cat.x, cat.y, { frame: cat.frame, flip: cat.flip });
+  if (input.floor?.cat !== false) {
+    const cat = catAt(input.now, m, input.floor);
+    thing(cat.pose, cat.x, cat.y, { frame: cat.frame, flip: cat.flip });
+  }
   for (const f of figures) paintSign(g, input, tr, f, i);
   return whole && !k.stale;
 }

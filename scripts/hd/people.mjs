@@ -411,13 +411,3 @@ export function addCat(s, name, f) {
   }
   s.pop();
 }
-
-/** The tower of bricks someone bored is building, `step` 0..7 (a little castle). */
-export function addTower(s, step) {
-  const cs = ['#e8342c', '#f7c325', '#1f7fd6', '#2fae55', '#f3f3f0', '#f0801f'].map((c) => s.material({ c, rough: 0.18, f0: 0.05 })), r = rng(77);
-  s.push(M4.rotY(0.45)); const U = 0.045, B = 0.054;
-  for (let l = 0; l < step + 1; l++) { const n = l < 5 ? 4 : l < 7 ? 2 : 1, y = l * B; for (let i = 0; i < n; i++) for (const z of l < 5 ? [-1, 1] : [0]) { if (l === step && step < 7 && i >= n - 1 && z === 1) continue; const x = (i - (n - 1) / 2) * U * 2 + (l % 2 && n > 2 ? U * 0.5 : 0), m = cs[Math.floor(r() * 6)]; s.rbox(x, y + B / 2, z * U, U * 2 - 0.003, B - 0.002, U * 2 - 0.003, 0.004, m, 1); for (const q of [-0.5, 0.5]) for (const t of [-0.5, 0.5]) s.cyl(x + q * U, y + B - 0.002, z * U + t * U, 0.0135, 0.011, m, 10); } }
-  if (step >= 7) { s.tube([[0, 8 * B, 0], [0, 8 * B + 0.13, 0]], 0.005, cs[4], 6); s.quad([0, 8 * B + 0.07, 0], [0.09, 8 * B + 0.1, 0], [0.09, 8 * B + 0.1, 0.001], [0, 8 * B + 0.13, 0], cs[0]); }
-  for (let i = 0; i < 9; i++) { const a = r() * 6.28, q = 0.24 + r() * 0.14; s.with([M4.move(Math.cos(a) * q, 0.022, Math.sin(a) * q * 0.7 - 0.1), M4.rotY(r() * 3)], () => { const m = cs[Math.floor(r() * 6)]; s.rbox(0, 0, 0, 0.08, 0.044, 0.044, 0.004, m, 1); for (const k of [-0.02, 0.02]) s.cyl(k, 0.022, 0, 0.0125, 0.01, m, 8); }); }
-  s.pop();
-}

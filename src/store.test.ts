@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { keptOf, loadStaff, saveStaff } from './store.ts';
+import { builtOf, keptOf, loadBuilds, loadStaff, saveBuilds, saveStaff } from './store.ts';
 import { forgetBranches, readBranches } from './branch.ts';
 
 const H = 3_600_000;
@@ -76,5 +76,23 @@ test('branches: really asks git, and a folder outside git has none', async () =>
   } finally {
     rmSync(dir, { recursive: true, force: true });
     forgetBranches();
+  }
+});
+
+test('the sets finished: kept across restarts, forgotten a day after their session ends', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'office-'));
+  try {
+    const file = join(dir, 'sub', 'builds.json');
+    assert.deepEqual(loadBuilds(file), {});
+    saveBuilds(file, {}, {}, ['a'], 0);
+    assert.equal(existsSync(file), false, 'nothing to write');
+    saveBuilds(file, {}, { a: 'rocket', b: 'dino' }, ['a', 'b'], 0);
+    assert.deepEqual(builtOf(loadBuilds(file)), { a: 'rocket', b: 'dino' });
+    saveBuilds(file, loadBuilds(file), { a: 'ship' }, ['a'], 20 * H);
+    assert.deepEqual(builtOf(saveBuilds(file, loadBuilds(file), {}, ['a'], 25 * H)), { a: 'ship' });
+    writeFileSync(file, '{"v":1,"sessions":{"x":3,"y":{"set":"dino"}}}');
+    assert.deepEqual(loadBuilds(file), {});
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

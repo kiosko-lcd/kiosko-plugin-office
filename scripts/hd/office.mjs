@@ -29,12 +29,12 @@ export const WORLDS = {
   nordic: {
     floor: { c: '#d9b88c', c2: '#b58a5c', tex: T.planks, p: [0.17, 2.1], rough: 0.32 }, wall: { c: '#eceae4', tex: T.plaster, rough: 0.9 }, side: { c: '#dfe3df', tex: T.plaster, rough: 0.9 },
     ceil: { c: '#e6d2b4', c2: '#c9a578', tex: T.planks, p: [0.3, 5], rough: 0.7 }, frame: '#d8b48a', trim: '#7fa08e', wood: ['#e0bd8e', '#bd9262'], leg: '#f1efe9', soft: '#6f9a8d', soft2: '#efe6d6', rug: ['#e9e1d2', '#56786e'],
-    windows: [[5.6, 11.2, 0.75, 4.2, 1.87, 1.2], [12.3, 17.9, 0.75, 4.2, 1.87, 1.2], [19.0, 24.3, 0.75, 4.2, 1.77, 1.2]], coffee: [0.7, 3.9, 1.1, 4.0], sun: [-0.5, 0.55, 0.8], sunC: [14, 11.6, 8.6], sky: [5.6, 6.2, 7], lamp: 'globe', lampC: [1, 0.83, 0.62], accent: [1, 0.72, 0.4], night: [0.4, 0.6, 1],
+    windows: [[5.6, 11.2, 0.75, 4.2, 1.87, 1.2], [12.3, 17.9, 0.75, 4.2, 1.87, 1.2], [19.0, 24.3, 0.75, 4.2, 1.77, 1.2]], coffee: [0.7, 3.9, 1.1, 4.0], sun: [-0.5, 0.55, 0.8], sunC: [14, 11.6, 8.6], sky: [5.6, 6.2, 7], lamp: 'globe', grey: 0.12, lampN: 1.9, lampC: [1, 0.83, 0.62], accent: [1, 0.72, 0.4], night: [0.4, 0.6, 1],
   },
   loft: {
-    floor: { c: '#77736d', tex: T.concrete, rough: 0.24, f0: 0.05 }, wall: { c: '#a24a30', c2: '#a99c8c', tex: T.brick, rough: 0.88 }, side: { c: '#a24a30', c2: '#a99c8c', tex: T.brick, rough: 0.88 },
-    ceil: { c: '#2b2a2b', rough: 0.9 }, frame: '#15161a', trim: '#d08a3a', wood: ['#8d5a34', '#53301a'], leg: '#17181b', soft: '#8a4b2c', soft2: '#d9c7a6', rug: ['#7a2c24', '#d6b47a'],
-    windows: [[5.6, 10.4, 0.8, 4.35, 0.8, 0.85], [11.5, 16.3, 0.8, 4.35, 0.8, 0.85], [19.9, 24.4, 0.8, 4.35, 0.75, 0.85]], coffee: [0.9, 3.7, 1.3, 4.1], sun: [0.6, 0.5, 0.8], sunC: [16, 12, 7.6], sky: [4.6, 5.3, 6.4], lamp: 'bulbs', lampC: [1, 0.72, 0.42], accent: [1, 0.6, 0.26], night: [0.4, 0.55, 1], ducts: true, green: true,
+    floor: { c: '#755443', c2: '#47322a', tex: T.planks, p: [0.2, 2.4], rough: 0.3, f0: 0.05 }, wall: { c: '#8f4b37', c2: '#75685e', tex: T.brick, rough: 0.88 }, side: { c: '#8f4b37', c2: '#75685e', tex: T.brick, rough: 0.88 },
+    ceil: { c: '#2b2523', rough: 0.9 }, frame: '#1a2226', trim: '#c98a3c', wood: ['#9a6840', '#5f3b22'], leg: '#1c1f22', soft: '#2f6466', soft2: '#cdb288', rug: ['#6a3230', '#c2a36c'], shade: '#24594c',
+    windows: [[5.5, 10.3, 0.85, 4.45, 0.96, 0.8], [11.6, 16.4, 0.85, 4.45, 0.96, 0.8], [19.9, 24.4, 0.85, 4.45, 0.9, 0.8]], coffee: [0.9, 3.7, 1.3, 4.1], sun: [0.6, 0.5, 0.8], sunC: [16, 12, 7.6], sky: [4.6, 5.3, 6.4], lamp: 'enamel', lampC: [1, 0.7, 0.38], accent: [1, 0.6, 0.26], night: [0.4, 0.55, 1], ducts: true, green: true, arch: 0.75, strings: 'warm', clock: 10.95,
   },
   retro: {
     floor: { c: '#221a38', c2: '#0c0916', tex: T.tiles, p: [0.75, 0.75, 0.25], rough: 0.09, f0: 0.08 }, wall: { c: '#3a2360', tex: T.panels, c2: '#1a0f33', p: [1.1, 0, 0], rough: 0.5 }, side: { c: '#2a1a4c', tex: T.panels, c2: '#140b28', p: [0.5, 0, 0], rough: 0.5 },
@@ -44,7 +44,7 @@ export const WORLDS = {
   tropical: {
     floor: { c: '#b98654', c2: '#7f5230', tex: T.planks, p: [0.2, 3], rough: 0.36 }, wall: { c: '#e9dcc2', tex: T.plaster, rough: 0.9 }, side: { c: '#d3a566', c2: '#9c6c36', tex: T.slats, p: [0.07], rough: 0.6 },
     ceil: { c: '#c79a5c', c2: '#8a6232', tex: T.slats, p: [0.09], rough: 0.8 }, frame: '#8a5a32', trim: '#1fa79b', wood: ['#b9804a', '#7c4e28'], leg: '#7a4e2a', soft: '#ff7f61', soft2: '#26b0a4', rug: ['#f3e6c8', '#1fa79b'],
-    windows: [[5.2, 17.9, 0.12, 4.3, 3.17, 0], [19.0, 24.5, 0.12, 4.3, 2.75, 0]], coffee: [0.5, 4.1, 1.05, 4.2], sun: [0.5, 0.7, 0.75], sunC: [17, 14.4, 10.4], sky: [5.4, 6.8, 7.8], lamp: 'rattan', lampC: [1, 0.75, 0.45], accent: [1, 0.7, 0.32], night: [0.35, 0.6, 1], strings: true,
+    windows: [[5.2, 17.9, 0.12, 4.3, 3.17, 0], [19.0, 24.5, 0.12, 4.3, 2.75, 0]], coffee: [0.5, 4.1, 1.05, 4.2], sun: [0.5, 0.7, 0.75], sunC: [17, 14.4, 10.4], sky: [5.4, 6.8, 7.8], lamp: 'rattan', grey: 0.11, lampN: 2, lampC: [1, 0.75, 0.45], accent: [1, 0.7, 0.32], night: [0.35, 0.6, 1], strings: true,
   },
   cabin: {
     floor: { c: '#8a5630', c2: '#51301a', tex: T.planks, p: [0.24, 2.6], rough: 0.38 }, wall: { c: '#a56a3a', c2: '#6a3d1e', tex: T.logs, p: [0.36], rough: 0.6 }, side: { c: '#a56a3a', c2: '#6a3d1e', tex: T.logs, p: [0.36], rough: 0.6 },
@@ -54,7 +54,7 @@ export const WORLDS = {
   space: {
     floor: { c: '#aab3c2', c2: '#4b5668', tex: T.tiles, p: [1.2, 1.2, 0.08], rough: 0.13, f0: 0.07 }, wall: { c: '#dfe5ee', tex: T.panels, p: [1.6, 1.25, 0], rough: 0.4 }, side: { c: '#cfd7e3', tex: T.panels, p: [1.35, 1.25, 0], rough: 0.4 },
     ceil: { c: '#8f9aac', tex: T.panels, p: [1.2, 1.2, 0], rough: 0.5 }, frame: '#eef2f8', trim: '#25c6f0', wood: ['#eef1f6', '#cfd6e2'], leg: '#9aa5b8', soft: '#2f6fe0', soft2: '#f2f5fa', rug: ['#1c2a48', '#25c6f0'], plain: true,
-    windows: [[5.9, 17.6, 0.7, 4.3, 5.85, 0], [19.3, 24.2, 0.7, 4.3, 4.9, 0]], coffee: [0.9, 3.7, 1.2, 4.0], sun: [0.55, 0.5, 0.8], sunC: [13, 13, 14], sky: [2.4, 4.4, 8.2], lamp: 'line', lampC: [0.82, 0.92, 1], accent: [0.1, 0.72, 1], night: [0.3, 0.55, 1], round: true, station: true,
+    windows: [[5.9, 17.6, 0.7, 4.3, 5.85, 0], [19.3, 24.2, 0.7, 4.3, 4.9, 0]], coffee: [0.9, 3.7, 1.2, 4.0], sun: [0.55, 0.5, 0.8], sunC: [13, 13, 14], sky: [2.4, 4.4, 8.2], lamp: 'line', lampC: [0.82, 0.92, 1], grey: 0.07, accent: [0.1, 0.72, 1], night: [0.3, 0.55, 1], round: true, station: true,
   },
 };
 
@@ -67,16 +67,20 @@ export function buildOffice(name) {
     floor: s.material(W.floor), wall: s.material(W.wall), side: s.material(W.side), ceil: s.material(W.ceil), frame: mat(W.frame, { rough: 0.4 }), trim: mat(W.trim, { rough: 0.35, metal: 0 }),
     wood: W.plain ? mat(W.wood[0], { rough: 0.25 }) : s.material({ c: W.wood[0], c2: W.wood[1], tex: T.wood, p: [1, 2], rough: 0.36 }), woodx: W.plain ? mat(W.wood[0], { rough: 0.25 }) : s.material({ c: W.wood[0], c2: W.wood[1], tex: T.wood, p: [1, 0], rough: 0.42 }), woody: W.plain ? mat(W.wood[1], { rough: 0.3 }) : s.material({ c: W.wood[0], c2: W.wood[1], tex: T.wood, p: [1, 1], rough: 0.42 }),
     leg: mat(W.leg, { rough: 0.35 }), dark: mat('#1a1c21', { rough: 0.35 }), black: mat('#08090b', { rough: 0.12 }), steel: mat('#b9bfc8', { rough: 0.25, metal: 1 }), white: mat('#f2f1ed', { rough: 0.35 }), soft: mat(W.soft, { rough: 0.9, tex: T.cloth }), soft2: mat(W.soft2, { rough: 0.9, tex: T.cloth }), clay: mat('#b8683f', { rough: 0.8 }), pot: mat('#e9e5dc', { rough: 0.4 }), soil: mat('#2b1c12', { rough: 1 }),
-    leaf: s.material({ c: '#2f7d3a', tex: T.leaf, rough: 0.42 }), leaf2: s.material({ c: '#5aa043', tex: T.leaf, rough: 0.45 }), leaf3: s.material({ c: '#1d5a35', tex: T.leaf, rough: 0.4 }), stem: mat('#5a4226', { rough: 0.8 }), glass: s.material({ c: [0.97, 0.985, 0.98], flags: F.glass }), clear: s.material({ c: [0.985, 0.99, 0.99], flags: F.glass }), key: mat(W.crt ? '#cfc6ae' : W.plain ? '#e4e8ef' : '#24272d', { rough: 0.4 }), cap: mat(W.crt ? '#efe8d4' : W.plain ? '#ffffff' : '#363a43', { rough: 0.45 }), paper: mat('#f6f2e7', { rough: 0.9 }), box: mat('#b98d5c', { rough: 0.9 }), box2: mat('#a87c4c', { rough: 0.9 }),
+    leaf: s.material({ c: '#2c6a3c', tex: T.leaf, rough: 0.42 }), leaf2: s.material({ c: '#5c8f45', tex: T.leaf, rough: 0.45 }), leaf3: s.material({ c: '#1c4c36', tex: T.leaf, rough: 0.4 }), stem: mat('#5a4226', { rough: 0.8 }), glass: s.material({ c: [0.97, 0.985, 0.98], flags: F.glass }), clear: s.material({ c: [0.985, 0.99, 0.99], flags: F.glass }), key: mat(W.crt ? '#cfc6ae' : W.plain ? '#e4e8ef' : '#24272d', { rough: 0.4 }), cap: mat(W.crt ? '#efe8d4' : W.plain ? '#ffffff' : '#363a43', { rough: 0.45 }), paper: mat('#f6f2e7', { rough: 0.9 }), box: mat('#b98d5c', { rough: 0.9 }), box2: mat('#a87c4c', { rough: 0.9 }),
   };
   M.top = M.wood;
   const glow = (c, k, group = G.accent) => s.material({ c: [0, 0, 0], e: k3(c, k), group });
 
   // ---- The shell ----
   s.span(-0.6, -1.1, FRONT, 29.3, 0, BACK + 0.4, M.floor);
-  const fascia = mat('#07080b', { rough: 0.6, f0: 0.02 });
-  s.span(-0.6, -1.4, FRONT - 0.1, 29.3, -0.09, FRONT + 0.001, fascia); s.span(-0.6, TOP + 0.02, FRONT - 0.1, 29.3, TOP + 2, FRONT + 0.02, fascia);
-  s.span(-0.6, -0.17, FRONT - 0.12, 29.3, -0.125, FRONT - 0.1, glow(W.accent, 0.9)); s.span(-0.6, TOP + 0.1, FRONT - 0.12, 29.3, TOP + 0.135, FRONT - 0.1, glow(W.accent2 ?? W.accent, 0.9));
+  // The building cut open: the slab's edge, a beam with its rivets, the wall going on below and above.
+  const slab = mat(W.slab ?? '#5b5650', { rough: 0.8, tex: T.concrete }), beam = mat(W.frame, { rough: 0.5 }), Z = FRONT - 0.1;
+  s.span(-0.6, -0.12, Z - 0.1, 29.3, 0.0, FRONT + 0.01, slab, 0.02); s.span(-0.6, -0.4, Z, 29.3, -0.12, FRONT, beam); s.span(-0.6, -0.17, Z - 0.05, 29.3, -0.12, FRONT, beam, 0.008); s.span(-0.6, -0.42, Z - 0.05, 29.3, -0.37, FRONT, beam, 0.008);
+  for (let X = 0.2; X < 29; X += 0.42) s.ellipsoid(X, -0.27, Z, 0.022, 0.022, 0.014, beam, 8);
+  for (let X = 1.4; X < 29; X += 2.9) s.span(X - 0.05, -0.38, Z - 0.03, X + 0.05, -0.16, Z, beam, 0.006);
+  s.span(-0.6, -1.4, Z + 0.03, 29.3, -0.42, FRONT, M.side);
+  s.span(-0.6, TOP, Z - 0.04, 29.3, TOP + 0.1, FRONT + 0.02, slab, 0.015); s.span(-0.6, TOP + 0.1, Z, 29.3, TOP + 2, FRONT + 0.02, M.side);
   s.span(-0.6, TOP, FRONT, 29.3, TOP + 0.3, BACK + 0.4, M.ceil);
   s.span(-0.7, 0, FRONT, 0, TOP, BACK, M.side); s.span(28.62, 0, FRONT, 29.3, TOP, BACK, M.side);
   // The partition between the coffee corner and the desks, with the door in and out.
@@ -92,9 +96,13 @@ export function buildOffice(name) {
   const wallPart = (x0, x1, y0, y1) => { if (x1 - x0 > 0.01 && y1 - y0 > 0.01) s.span(x0, y0, BACK, x1, y1, BACK + 0.35, x1 <= 4.7 && !['loft', 'cabin'].includes(name) ? M.wall : M.wall); };
   for (const [a, b, lo, hi, step, row] of wins) {
     wallPart(x, a, 0, TOP); wallPart(a, b, 0, lo); wallPart(a, b, hi, TOP); x = b;
+    const arch = W.arch && row ? W.arch : 0, top = (q) => hi - arch + arch * Math.sqrt(Math.max(0, 1 - ((q - (a + b) / 2) / ((b - a) / 2)) ** 2));
+    if (arch) { const n = 64, pts = [], st = s.material({ c: '#8a7d6e', rough: 0.8, tex: T.concrete }); for (let i = 0; i < n; i++) { const p = a + ((b - a) * i) / n, q = a + ((b - a) * (i + 1)) / n; s.span(p, Math.min(top(p), top(q)), BACK, q, hi, BACK + 0.35, M.wall); } for (let i = 0; i <= 28; i++) { const t = Math.PI * (i / 28), q = (a + b) / 2 - Math.cos(t) * (b - a) / 2; pts.push([q, top(q), BACK + 0.02]); } s.tube(pts, 0.045, M.frame, 8);
+      // The arch's stones.
+      for (let i = 0; i < 23; i++) { const t = Math.PI * ((i + 0.5) / 23), cx = (a + b) / 2, X = cx - Math.cos(t) * ((b - a) / 2 + 0.1), Y = hi - arch + Math.sin(t) * (arch + 0.1), nx = -Math.cos(t) / ((b - a) / 2), ny = Math.sin(t) / arch; s.with([M4.move(X, Y, BACK), M4.rotZ(Math.atan2(ny, nx) - Math.PI / 2)], () => s.rbox(0, 0.02, 0, 0.075 + 0.2 * Math.sin(t), 0.2, 0.05, 0.012, st)); } }
     const t = W.station ? 0.09 : 0.055, z = BACK + 0.12;
-    s.span(a - 0.03, lo - 0.05, BACK - 0.06, b + 0.03, lo + 0.03, BACK + 0.3, M.frame, 0.01); s.span(a - 0.03, hi - 0.03, BACK - 0.03, b + 0.03, hi + 0.06, BACK + 0.3, M.frame, 0.01);
-    for (const X of [a, b]) s.span(X - 0.045, lo, BACK - 0.03, X + 0.045, hi, BACK + 0.3, M.frame, 0.01);
+    s.span(a - 0.03, lo - 0.05, BACK - 0.06, b + 0.03, lo + 0.03, BACK + 0.3, M.frame, 0.01); if (!arch) s.span(a - 0.03, hi - 0.03, BACK - 0.03, b + 0.03, hi + 0.06, BACK + 0.3, M.frame, 0.01);
+    for (const X of [a, b]) s.span(X - 0.045, lo, BACK - 0.03, X + 0.045, hi - arch, BACK + 0.3, M.frame, 0.01);
     for (let q = a + step; q < b - 0.2; q += step) s.span(q - t / 2, lo, z, q + t / 2, hi, z + 0.1, M.frame, 0.008);
     if (row) for (let q = hi - row; q > lo + 0.3; q -= row) s.span(a, q - t / 2, z, b, q + t / 2, z + 0.09, M.frame, 0.008);
     if (W.round) for (const [X, Y, u, v] of [[a, lo, 1, 1], [b, lo, -1, 1], [a, hi, 1, -1], [b, hi, -1, -1]]) { const n = V.norm([u, v, 0]); s.with([M4.move(X + u * 0.17, Y + v * 0.17, BACK + 0.13), M4.rotZ(Math.atan2(n[1], n[0]))], () => s.rbox(-0.1, 0, 0, 0.36, 0.8, 0.3, 0.02, M.frame)); }
@@ -115,14 +123,22 @@ export function buildOffice(name) {
 
   // ---- Lamps ----
   const seatX = (i) => SEATS[i] / PPM;
-  const lampAt = [6.4, 9.3, 12.2, 15.1, 18.35, 22.4];
+  const lampAt = W.lamp === 'enamel' ? [6.4, 9.3, 12.2, 15.1, 22.4] : [6.4, 9.3, 12.2, 15.1, 18.35, 22.4];
+  // From the viewer's side, soft and warm: what faces us is never black.
+  for (const X of [4.5, 14.3, 24]) s.rectLight([X, 4.6, -5.5], [3.6, 0, 0], [0, 0.35, 0.5], k3(W.lampC, 5.5), G.lamps, { hidden: true });
+  /** Light seen in the air, for the painting to add. */
+  s.cones = []; const cone = (X, y, z, r, k = 1) => s.cones.push({ x: X, y, z, r, k });
   const lampK = W.lamp === 'line' ? 13 : 1;
   if (W.lamp === 'line') for (const X of [...lampAt, 2.2]) { s.span(X - 0.95, 4.06, 0.63, X + 0.95, 4.14, 0.77, M.dark, 0.01); for (const q of [-0.8, 0.8]) s.tube([[X + q, 4.14, 0.7], [X + q, TOP, 0.7]], 0.008, M.dark, 5); s.rectLight([X, 4.055, 0.7], [0.92, 0, 0], [0, 0, 0.055], k3(W.lampC, 170), G.lamps, { seen: 0.12 }); }
   void lampK;
   if (W.lamp === 'globe') for (const X of [...lampAt, 2.2]) for (const [dx, y, R] of [[-0.45, 3.75, 0.27], [0.4, 4.08, 0.2]]) { s.tube([[X + dx, y + R, 0.7], [X + dx, TOP, 0.7]], 0.008, M.dark, 5); s.bulb([X + dx, y, 0.7], R, k3(W.lampC, 13), G.lamps, { long: 0.88 }); }
   if (W.lamp === 'bulbs') for (const X of [...lampAt, 2.2]) for (const [dx, y, z] of [[-0.75, 3.6, 0.4], [-0.25, 3.95, 0.9], [0.3, 3.7, 0.6], [0.8, 4.05, 0.8]]) { s.tube([[X + dx, y + 0.1, z], [X + dx, TOP, z]], 0.008, M.dark, 5); s.cyl(X + dx, y + 0.07, z, 0.028, 0.09, M.trim, 10); s.bulb([X + dx, y, z], 0.07, k3(W.lampC, 150), G.lamps, { long: 1.25 }); }
+  if (W.lamp === 'enamel') {
+    const out = mat(W.shade, { rough: 0.25, f0: 0.06 }), inn = mat('#efe6d2', { rough: 0.5 });
+    for (const X of [...lampAt, 2.2]) { const y = 3.3, z = 0.5; s.tube([[X, y + 0.34, z], [X, TOP, z]], 0.012, M.dark, 6); s.cyl(X, y + 0.24, z, 0.05, 0.12, M.trim, 14); s.lathe([[0.36, 0], [0.34, 0.05], [0.2, 0.15], [0.09, 0.2], [0.06, 0.27], [0, 0.27]], out, 36, [X, y, z]); s.lathe([[0, 0.19], [0.18, 0.135], [0.33, 0.035], [0.35, 0]], inn, 36, [X, y, z]); s.rectLight([X, y + 0.035, z], [0.17, 0, 0], [0, 0, 0.17], k3(W.lampC, 150), G.lamps, { seen: 0.08 }); s.bulb([X, y + 0.015, z], 0.07, k3(W.lampC, 26), G.lamps); cone(X, y, z, 0.34); }
+  }
   if (W.lamp === 'rattan' || W.lamp === 'lantern') for (const X of [...lampAt, 2.2]) {
-    const y = 3.72; s.tube([[X, y + 0.3, 0.7], [X, TOP, 0.7]], 0.01, M.dark, 5);
+    const y = 3.72; cone(X, y - 0.2, 0.7, W.lamp === 'rattan' ? 0.36 : 0.22, 0.55); s.tube([[X, y + 0.3, 0.7], [X, TOP, 0.7]], 0.01, M.dark, 5);
     if (W.lamp === 'rattan') { const cane = s.material({ c: '#c0904e', c2: '#7f562a', tex: T.wood, p: [3, 0], rough: 0.8 }); for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283, p = (R, Y) => [X + Math.cos(a) * R, Y, 0.7 + Math.sin(a) * R]; s.tube([p(0.05, y + 0.32), p(0.28, y + 0.2), p(0.42, y - 0.02), p(0.34, y - 0.2)], 0.011, cane, 5); } for (const [R, Y] of [[0.28, 0.2], [0.42, -0.02], [0.34, -0.2]]) s.with([M4.move(X, y + Y, 0.7), M4.rotX(Math.PI / 2)], () => s.torus(0, 0, 0, R, 0.014, cane, 24, 5)); s.bulb([X, y, 0.7], 0.12, k3(W.lampC, 120), G.lamps); }
     else { for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) s.tube([[X + a * 0.13, y - 0.2, 0.7 + b * 0.13], [X + a * 0.13, y + 0.16, 0.7 + b * 0.13]], 0.014, M.dark, 6); s.rbox(X, y - 0.21, 0.7, 0.32, 0.035, 0.32, 0.01, M.dark); s.with([M4.move(X, y + 0.16, 0.7)], () => s.lathe([[0.26, 0], [0.24, 0.03], [0.05, 0.16], [0, 0.17]], M.dark, 4)); s.bulb([X, y - 0.03, 0.7], 0.095, k3(W.lampC, 190), G.lamps, { long: 1.3 }); }
   }
@@ -132,7 +148,7 @@ export function buildOffice(name) {
   // ---- Ceiling: beams, ducts, strings ----
   if (W.beams || name === 'loft' || name === 'nordic' || name === 'tropical') for (let X = 5.9; X < 25; X += 2.9) s.span(X - 0.11, TOP - 0.26, FRONT + 0.05, X + 0.11, TOP, BACK, name === 'loft' ? M.dark : M.wood, 0.02);
   if (W.ducts) { const duct = mat('#9aa0a8', { rough: 0.32, metal: 1 }); s.tube([[4.7, 4.52, 2.2], [24.9, 4.52, 2.2]], 0.2, duct, 20); for (let X = 5.4; X < 24.8; X += 1.45) s.with([M4.move(X, 4.52, 2.2), M4.rotY(Math.PI / 2)], () => s.torus(0, 0, 0, 0.205, 0.016, duct, 22, 6)); s.tube([[4.7, 4.72, 1.3], [24.9, 4.72, 1.3]], 0.045, M.trim, 10); s.tube([[4.7, 4.72, 1.45], [24.9, 4.72, 1.45]], 0.035, M.dark, 10); }
-  if (W.strings) for (let q = 0; q < 6; q++) { const a = 4.8 + q * 3.35, pts = []; for (let i = 0; i <= 14; i++) { const t = i / 14; pts.push([a + t * 3.35, 4.45 - 0.42 * Math.sin(Math.PI * t), 3.0]); } s.tube(pts, 0.007, M.dark, 4); for (let i = 1; i < 14; i += 1) s.ellipsoid(pts[i][0], pts[i][1] - 0.05, 3.0, 0.034, 0.042, 0.034, glow([1, [0.72, 0.5, 0.8][i % 3], [0.3, 0.2, 0.45][i % 3]], 9), 8); }
+  if (W.strings) for (let q = 0; q < 6; q++) { const a = 4.8 + q * 3.35, pts = []; for (let i = 0; i <= 14; i++) { const t = i / 14; pts.push([a + t * 3.35, 4.45 - 0.42 * Math.sin(Math.PI * t), 3.0]); } s.tube(pts, 0.007, M.dark, 4); for (let i = 1; i < 14; i += 1) s.ellipsoid(pts[i][0], pts[i][1] - 0.05, 3.0, 0.034, 0.042, 0.034, glow(W.strings === 'warm' ? [1, 0.66, 0.28] : [1, [0.72, 0.5, 0.8][i % 3], [0.3, 0.2, 0.45][i % 3]], 9), 8); }
   if (W.neon) {
     const pink = glow(W.accent, 7), cyan = glow(W.accent2, 6);
     for (const [X0, X1] of [[5.6, 11.2], [12.2, 17.8], [19.0, 24.4]]) { s.tube([[X0, 0.5, 4.1], [X0, 4.2, 4.1], [X1, 4.2, 4.1], [X1, 0.5, 4.1]], 0.022, X0 > 12 && X0 < 13 ? cyan : pink, 8); }
@@ -174,7 +190,7 @@ export function buildOffice(name) {
     s.push(M4.move(X0, 0, 0), ...(mirror ? [M4.scale(-1, 1, 1)] : [])); fn(group); s.pop(); s.post = null;
     void i;
   };
-  const deskM = { top: M.top, leg: M.leg, dark: M.dark, key: M.key, cap: M.cap };
+  const deskM = { top: M.top, body: M.woodx, leg: M.leg, dark: M.dark, key: M.key, cap: M.cap };
   SEATS.slice(0, 6).forEach((X, i) => seat(X, i, G.seat + i, false, (g) => { addDesk(s, deskM); monitor(s, M, W, g); deskLamp(s, M, W, g, 0.98, 0.78); clutter(s, M, r, i); }));
   seat(BOSS, 8, G.boss, true, (g) => { addDesk(s, { ...deskM, top: M.wood }); monitor(s, M, W, g); deskLamp(s, M, W, g, 0.98, 0.78); s.rbox(0.92, DESK.top + 0.05, -0.2, 0.03, 0.1, 0.16, 0.006, M.trim); });
   // The meeting table: a seat at each side, a laptop for each.
@@ -194,6 +210,8 @@ export function buildOffice(name) {
 
   // ---- Each world's own ----
   if (W.fire) fireplace(s, M, 12.95);
+  if (W.clock) s.with([M4.move(W.clock, 3.05, BACK - 0.03), M4.rotX(-Math.PI / 2)], () => { s.cyl(0, 0, 0, 0.42, 0.05, M.frame, 40, 0.01); s.cyl(0, 0.045, 0, 0.37, 0.012, glow([1, 0.72, 0.38], 0.16), 40); for (let i = 0; i < 12; i++) s.with([M4.rotY((i / 12) * 6.2832)], () => s.rbox(0, 0.062, 0.31, i % 3 ? 0.014 : 0.026, 0.008, 0.07, 0.002, M.black)); s.with([M4.rotY(0.9)], () => s.rbox(0, 0.07, 0.09, 0.026, 0.008, 0.2, 0.002, M.black)); s.with([M4.rotY(-0.7)], () => s.rbox(0, 0.078, 0.13, 0.018, 0.008, 0.28, 0.002, M.black)); });
+  if (name === 'loft') { for (const [X, z] of [[5.0, 2.8], [16.9, 2.9], [24.0, 3.0]]) hanging(s, M, r, [X, 3.75, z]); telescope(s, M, 22.9, 3.0); }
   if (W.green) livingWall(s, M, r, 16.75, 19.5);
   if (name === 'cabin') { for (const [a, t] of [[23.1, 0.1], [23.3, -0.08]]) s.with([M4.move(a - 4.2, 0, 3.95), M4.rotZ(t)], () => { s.rbox(0, 0.95, 0, 0.09, 1.9, 0.02, 0.008, M.soft); s.rbox(0, 1.95, -0.05, 0.08, 0.22, 0.02, 0.008, M.soft2); }); }
   if (name === 'tropical') s.with([M4.move(18.55, 0, 3.7), M4.rotZ(-0.12)], () => { const b = s.material({ c: '#ff8a5c', c2: '#fff4dc', tex: T.stripes, p: [0.9], rough: 0.15 }); s.ellipsoid(0, 1.15, 0, 0.27, 1.15, 0.045, b, 28); });
@@ -267,7 +285,7 @@ function shelfWall(s, M, W, r) { for (const y of [1.55, 2.05]) { s.span(28.36, y
 function boxes(s, M, x, z) { for (const [a, y, w, m] of [[0, 0.17, 0.5, M.box], [0.05, 0.49, 0.42, M.box2], [0.62, 0.15, 0.42, M.box2]]) { s.with([M4.move(x + a, y, z), M4.rotY(a * 0.7 + y * 0.4)], () => { s.rbox(0, 0, 0, w, 0.31, 0.38, 0.008, m); s.box(0, 0, 0, 0.05, 0.313, 0.383, M.paper); }); } }
 function filing(s, M, W, x, z, n) { for (let i = 0; i < n; i++) { const X = x + i * 0.5; s.rbox(X, 0.52, z, 0.47, 1.04, 0.5, 0.012, W.plain || W.wood[0] === '#e0bd8e' ? M.white : M.leg); for (let k = 0; k < 3; k++) { s.rbox(X, 0.2 + k * 0.33, z - 0.255, 0.42, 0.3, 0.012, 0.006, i % 2 ? M.trim : M.soft2); s.rbox(X, 0.27 + k * 0.33, z - 0.27, 0.13, 0.018, 0.02, 0.005, M.steel); } } }
 function floorLamp(s, M, W, x, z) { s.cyl(x, 0, z, 0.15, 0.025, M.dark, 24, 0.006); s.tube([[x, 0, z], [x, 1.5, z]], 0.012, M.trim, 8); s.lathe([[0.19, 1.42], [0.13, 1.72]], s.material({ c: '#f5e3c0', rough: 0.9, e: k3(W.lampC, 2.6), group: G.accent }), 28, [x, 0, z]); s.bulb([x, 1.45, z], 0.09, k3(W.lampC, 36), G.accent, { unseen: true }); }
-function pendant(s, M, W, x, z) { s.tube([[x, 2.5, z], [x, TOP, z]], 0.008, M.dark, 5); s.lathe([[0.34, 0], [0.31, 0.08], [0.12, 0.2], [0.04, 0.26], [0, 0.27]], M.trim, 32, [x, 2.32, z]); s.rectLight([x, 2.33, z], [0.2, 0, 0], [0, 0, 0.2], k3(W.lampC, 60), G.lamps, { seen: 0.3 }); }
+function pendant(s, M, W, x, z) { s.tube([[x, 2.5, z], [x, TOP, z]], 0.008, M.dark, 5); s.lathe([[0.34, 0], [0.31, 0.08], [0.12, 0.2], [0.04, 0.26], [0, 0.27]], M.trim, 32, [x, 2.32, z]); s.rectLight([x, 2.33, z], [0.2, 0, 0], [0, 0, 0.2], k3(W.lampC, 60), G.lamps, { seen: 0.1 }); s.cones.push({ x, y: 2.32, z, r: 0.3, k: 0.5 }); }
 export const RACK = { x: 20.45, z: 2.1, w: 0.86, h: 2.2, d: 0.8 };
 function rack(s, M) {
   const R = RACK, x0 = R.x - R.w / 2, zf = R.z - R.d / 2;

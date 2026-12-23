@@ -56,6 +56,10 @@ export interface Needs {
   people: readonly number[];
   /** People who need their extra poses (on the phone, sitting waiting). */
   extra?: readonly number[];
+  /** More offices: a building's other floors (pixel art). */
+  offices?: readonly Style[];
+  /** What is seen from its roof (pixel art too). */
+  views?: readonly string[];
   /** The high definition office: just these files (see hd.ts), nothing of the above. */
   files?: readonly string[];
 }
@@ -122,7 +126,8 @@ const extraName = (person: number) => `people-${String(person).padStart(2, '0')}
 /** The names of the pictures these needs ask for. */
 export function namesOf(n: Needs): string[] {
   if (n.files) return [...n.files];
-  return [...(n.day ? [dayName(n.style)] : []), ...(n.night ? [nightName(n.style)] : []), ...(n.sky ? [skyName(n.style)] : []), ...n.people.map(personName), ...(n.extra ?? []).map(extraName)];
+  const offices = [n.style, ...(n.offices ?? [])];
+  return [...offices.flatMap((s) => [...(n.day ? [dayName(s)] : []), ...(n.night ? [nightName(s)] : []), ...(n.sky && (s !== 'space' || !n.offices) ? [skyName(s)] : [])]), ...(n.views ?? []), ...n.people.map(personName), ...(n.extra ?? []).map(extraName)];
 }
 
 /** The pixel-art pictures and the high definition ones may be in use at once (a small screen and a bar): each asks for its own, and lets the other's go only when nothing has asked for them for a while. */

@@ -211,6 +211,7 @@ function work({ packed, view, o, out, next }) {
       if (o.mask && !o.mask[pix]) continue;
       seed = Math.imul(pix + 1, 0x9e3779b1) ^ Math.imul(S0, 0x85ebca6b);
       const r0 = rnd(), r1 = rnd(), r2 = rnd(), r3 = rnd(), r4 = rnd(), r5 = rnd(), r6 = rnd();
+      let seen = 0;
       for (let s = 0; s < spp; s++) {
         // Low-discrepancy for the pixel, the first bounce and its lamp.
         const jx = (r0 + s * 0.7548776662466927) % 1, jy = (r1 + s * 0.5698402909980532) % 1;
@@ -280,7 +281,7 @@ function work({ packed, view, o, out, next }) {
           if (first) {
             covered = f & 8 ? 0 : share;
             out.albedo[p3] += S.r; out.albedo[p3 + 1] += S.g; out.albedo[p3 + 2] += S.b;
-            out.normal[p3] += nx; out.normal[p3 + 1] += ny; out.normal[p3 + 2] += nz; out.depth[pix] += oz + view.D;
+            out.normal[p3] += nx; out.normal[p3 + 1] += ny; out.normal[p3 + 2] += nz; out.depth[pix] += oz + view.D; seen++;
           }
           if (mats[m + 8] + mats[m + 9] + mats[m + 10] > 0 && spec) {
             const a = G[mats[m + 12]], k = S.e, c = first ? 1e9 : cap;
@@ -349,8 +350,10 @@ function work({ packed, view, o, out, next }) {
       }
       const k = 1 / spp;
       for (let g = 0; g < G.length; g++) { const a = G[g]; a[p3] *= k; a[p3 + 1] *= k; a[p3 + 2] *= k; }
-      out.cov[pix] *= k; out.depth[pix] *= k;
-      for (let c = 0; c < 3; c++) { out.albedo[p3 + c] *= k; out.normal[p3 + c] *= k; }
+      out.cov[pix] *= k;
+      // Over the paths that met something: a reflection in a glass or a window's edge leaves what is behind as it is.
+      const q = seen ? 1 / seen : 0; out.depth[pix] *= q;
+      for (let c = 0; c < 3; c++) { out.albedo[p3 + c] *= q; out.normal[p3 + c] *= q; }
     }
   }
 }

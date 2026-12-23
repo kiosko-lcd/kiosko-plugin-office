@@ -130,6 +130,8 @@ export interface Actor {
   place: Place;
   /** Its spot's index among its place's (seat, place in the queue, spot at the coffee). */
   slot: number;
+  /** The building's floor it is on, 0 the ground one (see building.ts). */
+  floor: number;
   /** Feet, centre: x in the office picture. */
   x: number;
   pose: Pose;
@@ -145,6 +147,8 @@ export interface Intern {
   /** `<session id>~<n>`. */
   id: string;
   owner: string;
+  /** Its session's floor. */
+  floor: number;
   /** Its place among its desk's interns. */
   slot: number;
   /** Feet, centre: x in the office picture. */
@@ -197,6 +201,29 @@ export interface Layout {
   staff: Staff;
 }
 
+/** The places of a floor that can be used: indexes of `SEATS`, `DOOR` and `COFFEE`. */
+export interface FloorSpots {
+  seats: readonly number[];
+  queue: readonly number[];
+  coffee: readonly number[];
+}
+interface Spot {
+  floor: number;
+  slot: number;
+}
+
+/**
+ * The places of a building in the order they are taken: from the ground up,
+ * `by` at a time on each floor, so that every floor has someone and two that
+ * go together sit together.
+ */
+export function spotOrder(lists: readonly (readonly number[])[], by: number): Spot[] {
+  const out: Spot[] = [];
+  const most = Math.max(0, ...lists.map((l) => l.length));
+  for (let k = 0; k < most; k += by) lists.forEach((l, floor) => out.push(...l.slice(k, k + by).map((slot) => ({ floor, slot }))));
+  return out;
+}
+
 export interface LayoutOptions {
   now: number;
   zombieMs: number;
@@ -219,6 +246,8 @@ export interface LayoutOptions {
   cheer?: readonly string[];
   /** The high definition office (its own seats and queue). */
   hd?: boolean;
+  /** The floors of the building, from the ground up (none: one whole office). */
+  floors?: readonly FloorSpots[] | undefined;
 }
 
 /** The sessions the office shows: not those of a kind of agent the user hid. */
@@ -231,7 +260,7 @@ export function shownSessions(sessions: readonly SessionView[], agents: readonly
  * blocks, the rest together; each block as `groupBy` says; blocks by who
  * came first. Between blocks, an empty desk when there are desks to spare.
  */
-export function seatOrder(sessions: readonly SessionView[], o: Pick<LayoutOptions, 'agents' | 'groupBy'>, seats = SEATS.length): (SessionView | null)[] {
+export function seatOrder(sessions: readonly SessionView[], o: Pick<LayoutOptions, 'agents' | 'groupBy'>, seats: number = SEATS.length): (SessionView | null)[] {
   const agents = o.agents ?? [];
   const keyOf = (s: SessionView) => (o.groupBy === 'type' ? typeOf(s.provider) : o.groupBy === 'project' ? s.project : '');
   const blocks = new Map<string, SessionView[]>();
@@ -272,31 +301,36 @@ export function layoutOffice(sessions: readonly SessionView[], o: LayoutOptions)
     if (place === 'coffee' && cheer.has(id)) return POSE.hand;
     return POSE_OF[a];
   };
-  const make = (s: SessionView, place: Place, slot: number, x: number): Actor => {
+  const make = (s: SessionView, place: Place, { slot, floor }: Spot, x: number): Actor => {
     const a = activity.get(s.session_id)!;
-    return { id: s.session_id, session: s, type: typeOf(s.provider), activity: a, place, slot, x, pose: poseOf(a, place, s.session_id), person: staff[s.session_id] ?? 0, claim: claims(a), rank: o.ranks ? rankOf(s, o.ranks) : 'normal' };
+    return { id: s.session_id, session: s, type: typeOf(s.provider), activity: a, place, slot, floor, x, pose: poseOf(a, place, s.session_id), person: staff[s.session_id] ?? 0, claim: claims(a), rank: o.ranks ? rankOf(s, o.ranks) : 'normal' };
   };
+  const all = (list: readonly number[]) => list.map((_, slot): Spot => ({ floor: 0, slot }));
+  const seats = o.floors ? spotOrder(o.floors.map((f) => f.seats), 2) : all(SEATS);
+  // The queue goes from your door outwards, then on the floor above.
+  const line = o.floors ? o.floors.flatMap((f, floor) => f.queue.map((slot): Spot => ({ floor, slot }))) : all(DOOR);
+  const breaks = o.floors ? spotOrder(o.floors.map((f) => f.coffee), 2) : all(COFFEE);
   const actors: Actor[] = [];
   const overflow: Record<Place, number> = { desk: 0, door: 0, coffee: 0 };
 
   // Desks: everyone keeps one while there is room for all; else the ones at work.
   const atDesk = (s: SessionView) => PLACE_OF[activity.get(s.session_id)!] === 'desk';
-  const seated = shown.length <= SEATS.length ? shown : shown.filter(atDesk);
-  const order = seatOrder(seated, o);
-  order.slice(0, SEATS.length).forEach((s, i) => {
-    if (s && atDesk(s)) actors.push(make(s, 'desk', i, (o.hd ? SEATS_HD : SEATS)[i]!));
+  const seated = shown.length <= seats.length ? shown : shown.filter(atDesk);
+  const order = seatOrder(seated, o, seats.length);
+  order.slice(0, seats.length).forEach((s, i) => {
+    if (s && atDesk(s)) actors.push(make(s, 'desk', seats[i]!, (o.hd ? SEATS_HD : SEATS)[seats[i]!.slot]!));
   });
-  overflow.desk = order.slice(SEATS.length).filter((s) => s && atDesk(s)).length;
+  overflow.desk = order.slice(seats.length).filter((s) => s && atDesk(s)).length;
 
   // Your door: the longest waiting first, next to it.
   const queue = shown.filter((s) => PLACE_OF[activity.get(s.session_id)!] === 'door').sort((a, b) => a.since - b.since || (a.session_id < b.session_id ? -1 : 1));
-  queue.slice(0, DOOR.length).forEach((s, i) => actors.push(make(s, 'door', i, (o.hd ? DOOR_HD : DOOR)[i]!)));
-  overflow.door = Math.max(0, queue.length - DOOR.length);
+  queue.slice(0, line.length).forEach((s, i) => actors.push(make(s, 'door', line[i]!, (o.hd ? DOOR_HD : DOOR)[line[i]!.slot]!)));
+  overflow.door = Math.max(0, queue.length - line.length);
 
   // The coffee corner.
   const coffee = shown.filter((s) => PLACE_OF[activity.get(s.session_id)!] === 'coffee').sort((a, b) => a.since - b.since || (a.session_id < b.session_id ? -1 : 1));
-  coffee.slice(0, COFFEE.length).forEach((s, i) => actors.push(make(s, 'coffee', i, COFFEE[i]!)));
-  overflow.coffee = Math.max(0, coffee.length - COFFEE.length);
+  coffee.slice(0, breaks.length).forEach((s, i) => actors.push(make(s, 'coffee', breaks[i]!, COFFEE[breaks[i]!.slot]!)));
+  overflow.coffee = Math.max(0, coffee.length - breaks.length);
 
   // Interns: by the desks of the sessions at work with subagents.
   const interns: Intern[] = [];
@@ -319,7 +353,7 @@ export function layoutOffice(sessions: readonly SessionView[], o: LayoutOptions)
           }
         }
         taken.add(person);
-        interns.push({ id: `${a.id}~${k}`, owner: a.id, slot: k, x: spots[k]!, home: a.x, person });
+        interns.push({ id: `${a.id}~${k}`, owner: a.id, floor: a.floor, slot: k, x: spots[k]!, home: a.x, person });
       }
       if (n > spots.length) internsMore[a.id] = n - spots.length;
     }

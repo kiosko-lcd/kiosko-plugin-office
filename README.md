@@ -6,7 +6,7 @@ A plugin for [Kiosko](https://github.com/kiosko-lcd/kiosko), the widget mosaic f
 
 ![Office](docs/office.png)
 
-**Two looks, one switch** (`graphics`): pixel art, which costs next to nothing to paint, or the same office in **high definition**, a small 3D world lit lamp by lamp.
+**Two looks, one switch** (`graphics`): pixel art, which costs next to nothing to paint, or the same office in **high definition**, an illustration that moves: ink, brush strokes and the light of each lamp.
 
 ![The office in high definition](docs/hd-office.webp)
 
@@ -37,6 +37,7 @@ npm install --prefix ~/.config/kiosko/plugins kiosko-plugin-office
 - **Runs**: `git` (`git branch --show-current` in your sessions' folders, once a minute at most, and only when the labels show branches).
 - **Reads** the sources `agents/sessions` and `weather/current`, and, when their plugins are installed, `calls/active`, `homeassistant/states`, `switchbot/devices`, `gitlab/merge-requests`, `runners/runners` and `usage/ccusage` (all declared in `permissions.sources`; all but the first optional). Only what each one already reads; it asks nothing of the network itself, and of Home Assistant only the people, trackers and presence or motion sensors, of SwitchBot only the motion and presence sensors.
 - **Writes** `staff.json` in its own data folder: which person sits for which session, so a session keeps its person across restarts (forgotten a day after the session ends). The visit only reads it.
+- **Writes** `builds.json` in its own data folder: which set of bricks each session finished while it waited, in high definition (forgotten the same way).
 - **Writes** `week.json` in its own data folder: how many sessions finished their work this week (their ids only, for the pizza on Friday; a new week starts it again).
 - Its own sources `office/home`, `office/rack`, `office/coffee` and `office/party` turn those readings into what the office needs (in, on a call or out; running, failed or idle; how full the pot is; who is cheering). They are read again soon after the sources they read change, and run only while an office is shown: while it is, the plugins they read keep theirs running (the usage plugin's `ccusage`, say), as they would on a tile of their own.
 
@@ -65,7 +66,7 @@ Every session is a person in an office seen from the side, the bar of 1920×462 
 - **Cheap**: the office in its light and its sky is composed once per tile size and kept (a frame then costs 1–7 ms); between changes the tile redraws once a minute. Now and then a short loop plays (people typing bob a pixel, rain or snow falls, the server rack blinks), and storms flash.
 - **Light on memory**: only what it paints now is decoded: today's office by day or by night (both only at dawn and dusk, or in a dark storm), its sky's mask, and the people in it (a picture each, about 240 KB); another day's office replaces it. Rain, snow and lightning are clipped to the windows, painted straight on the frame.
 - **Taps** (touch screens): a tap on someone shows their session's card (project, agent, state and for how long, branch, when it started, what it is doing or asking); again, or elsewhere, hides it. The card goes after 20 s.
-- **Small screens** (a 320×240, an ESP32's 172×320, anything narrow): the part by your door, with the queue as a list, longest waiting first. Each tap shows the next one's card, then the list again.
+- **Any shape of screen**, in both looks: a bar holds one floor; anything taller, a building of them (below). Only on very small screens (a 320×240, an ESP32's 172×320), the part by your door with the queue as a list, longest waiting first: each tap shows the next one's card, then the list again.
 - **Interns for subagents**: a session at its desk with subagents at work has smaller people in front of its own desk, never past its ends, so none stands by a neighbour's (never its own person; three at a desk, fewer at the meeting table; the rest a "+N" on that desk); when a subagent finishes, its intern goes back to the desk and is gone.
 - **Papers and cups**: a stack of papers on the desk that grows with the tokens the session spent (steps at 1, 100 k, 500 k, 2 M and 10 M tokens) and empty cups for what it cost (at 1 cent, 1, 5 and 20 US dollars). No text, a few pixels.
 - **Decorations by date** over any office: Christmas (a tree in your office, a garland over the desks; 1 December to 6 January), Halloween (pumpkins; 25 October to 1 November), New Year's Eve (confetti and streamers, with the Christmas ones; 31 December and 1 January). On the floor of your office, clear of the desks, the queue and the labels.
@@ -95,20 +96,50 @@ Every session is a person in an office seen from the side, the bar of 1920×462 
 
 Every one of them can be turned off, and none costs anything while its plugin isn't there. Where Kiosko runs the office in a process of its own (third-party plugins, isolated), the widget is repainted but not animated: the confetti and the rack's lights are still then, and the visit plays them.
 
+#### A building, on anything taller than a bar
+
+The office is as long as a bar. A monitor (Full HD, 4K), a square panel or one hung upright gets a building instead of a stretched picture or empty bands:
+
+- **On a monitor**, the whole office, one over another. With an office for each day of the week (`office`: `weekday`), every floor is a world of its own: today's on the ground floor, the next ones over it. On top, the roof with its sky, its weather and what each world keeps there; below, when there is room, the street.
+- **Square or upright**, each floor is a stretch of the same office: the coffee corner on the top one, your door on the ground one.
+- **More floors, more desks**: people sit at any of them. What needs you always comes down to your door, on the ground floor.
+
+![The building, in high definition](docs/building-hd.webp)
+
+![The same building in pixel art](docs/building-pixel.webp)
+
+| Square (480×480) | Upright (480×1920) |
+|---|---|
+| ![Square](docs/building-square.webp) | ![Upright](docs/building-upright.webp) |
+
 #### High definition
 
 `graphics: "hd"` paints another office with the same rules: who is where, and why, doesn't change.
 
 ![By night, in a skyscraper](docs/hd-night.webp)
 
-- **Seven worlds**, one for each day (a skyscraper, a fjord, a brick loft, a neon arcade, a hut by the sea, a log cabin with its fire, an orbital station), each modelled in 3D and lit by day and by night. Every lamp is a picture of its own: the sun comes in through the windows only under a clear sky; a desk's screen and lamp light up only when someone sits there; your office goes dark when you are out; the rack glows green or red.
+- **Seven worlds**, one for each day (a skyscraper, a fjord, a brick loft, a neon arcade, a hut by the sea, a log cabin with its fire, an orbital station), each modelled and lit by day and by night, then painted: ink where one thing ends and another begins, brush strokes that follow the shapes, moonlight on the floor. Every lamp is a picture of its own: the sun comes in through the windows only under a clear sky; a desk's screen and lamp light up only when someone sits there; your office goes dark when you are out; the rack glows green or red.
 - **People who move**: they type, think, wave, walk with real steps and turn around; the screens show code at work, dots while thinking, a red warning when stuck. A «?» or a «!» beside the head of whoever wants something from you.
-- **They get bored**: after ten minutes at your door, or on a break, they find something to do, ten minutes each: a game console, a tower of bricks that grows, juggling, dancing with headphones, a nap on a beanbag. From nine at night to seven, only naps and the console. Now and then someone at a desk stretches.
+- **They get bored**: after ten minutes at your door, or on a break, they find something to do, ten minutes each: a game console, a set of bricks, juggling, dancing with headphones, a nap on a beanbag. From nine at night to seven, only naps and the console. Now and then someone at a desk stretches.
+- **Bricks to build**: six sets (a castle, a rocket, a robot, a pirate ship, a dinosaur, a lighthouse), put together brick by brick in ten minutes. Each person has theirs, and starts another the next time. Finished, it stays beside them, and goes with them to their desk, on top of the screen, when they are back at work.
+
+![Finished sets, at your door and on the screens](docs/hd-builders.webp)
+
+![Six sets of bricks](docs/hd-bricks.webp)
+
 
 ![Bored at your door](docs/hd-bored.webp)
 
 - **An office cat**, somewhere else every quarter of an hour.
-- **What it costs**: on a 1920×462 bar, about 9 ms a frame against 5 in pixel art (up to twice that while it rains or snows), some 55 MB more memory, and it plays its short loop (3 s at 8 fps) whenever anybody could move, not only when someone types. Its pictures add 12 MB to the package. Leave it in pixel art on a small computer; each screen, and the visit, chooses its own.
+- **What it costs** (a frame; more while it rains or snows, up to twice or three times):
+
+  | Screen | Pixel art | High definition | Memory, over pixel art |
+  |---|---|---|---|
+  | Bar, 1920×462 | 7 ms | 11 ms | 80 MB |
+  | Full HD | 11 ms | 20 ms | 95 MB |
+  | 4K | 31 ms | 72 ms | 430 MB |
+
+  It plays its short loop (3 s at 8 fps, 4 fps at 4K) every 12 to 32 s whenever anybody could move, not only when someone types. Its pictures add 30 MB to the package, 18 of them the ones twice the size that only screens of 2560×1440 and up use. Leave it in pixel art on a small computer; each screen, and the visit, chooses its own.
 
 Interns, papers, cups and ranks need the sessions to say how many subagents, how many tokens, what cost and which model: the fields `subagents` (a count, or a list), `tokens`, `cost` (US dollars) and `model` of a session record, all optional. [kiosko-plugin-agents](../kiosko-plugin-agents) gives them from 0.4.0, for the kinds of agent whose logs say so; never for one that doesn't, and then they don't show. The branch it doesn't give: with labels by branch, the office asks git.
 
@@ -193,6 +224,7 @@ Options: those of the widget (to set the visit apart from it: another office, ot
 | High definition, more | [Christmas](docs/hd-christmas.webp) · [rain](docs/hd-rain.webp) |
 | Light | [night](docs/night.png) · [sunset](docs/sunset.png) |
 | Weather | [rain](docs/rain.png) · [snow](docs/snow.png) · [fog](docs/fog.png) · [storm](docs/storm.png) |
+| Other shapes | [monitor](docs/building-hd.webp) · [monitor, pixel art](docs/building-pixel.webp) · [square](docs/building-square.webp) · [upright](docs/building-upright.webp) |
 | Small screens | [320×240](docs/door.png) · [172×320](docs/door-esp32.png) |
 | Labels with branches | [labels-branch](docs/labels-branch.png) |
 | Decorations | [Christmas](docs/deco-christmas.png) · [Halloween](docs/deco-halloween.png) · [New Year's Eve](docs/deco-newyear.png) |
@@ -201,7 +233,7 @@ Options: those of the widget (to set the visit apart from it: another office, ot
 
 ![Storm](docs/storm.png)
 
-They are painted by Kiosko's own compositor with the sample office (made-up sessions, and made-up readings of the calls, Home Assistant, GitLab and usage plugins) in Madrid: `node --conditions=source scripts/screenshots.ts`; the visit's, by `scripts/visit-preview.ts` (frames, then `ffmpeg` to WebM).
+They are painted by Kiosko's own compositor with the sample office (made-up sessions, and made-up readings of the calls, Home Assistant, GitLab and usage plugins) in Madrid: `node --conditions=source scripts/screenshots.ts`; the visit's, by `scripts/visit-preview.ts` (frames, then `ffmpeg` to WebM); the other shapes of screen, by `scripts/sizes.ts`.
 
 ## Art
 

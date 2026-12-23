@@ -1,7 +1,8 @@
 /**
  * Who sits for each session, kept in the plugin's data folder so a session
  * keeps its person across restarts. Sessions not seen for a day are
- * forgotten.
+ * forgotten. And which set of bricks each has finished (`builds.json`, the
+ * same way), for its desk.
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -48,9 +49,38 @@ export function saveStaff(file: string, stored: Stored, staff: Staff, now: numbe
       changed = true;
     }
   }
-  if (!changed) return;
+  if (changed) write(file, next);
+}
+
+function write(file: string, data: unknown): void {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
-  writeFileSync(tmp, JSON.stringify(next));
+  writeFileSync(tmp, JSON.stringify(data));
   renameSync(tmp, file);
+}
+
+type Built = Record<string, { set: string; seen: number }>;
+
+export function loadBuilds(file: string): Built {
+  try {
+    const d = JSON.parse(readFileSync(file, 'utf8')) as { v?: number; sessions?: Built };
+    if (d?.v === 1 && d.sessions && typeof d.sessions === 'object') return Object.fromEntries(Object.entries(d.sessions).filter(([, v]) => typeof v?.set === 'string' && Number.isFinite(v.seen)));
+  } catch {
+    /* none yet, or unreadable */
+  }
+  return {};
+}
+
+export const builtOf = (b: Built): Record<string, string> => Object.fromEntries(Object.entries(b).map(([id, v]) => [id, v.set]));
+
+/** Notes the sets just finished (`done`), and forgets those of sessions gone for a day. Returns what is kept. */
+export function saveBuilds(file: string, old: Built, done: Record<string, string>, here: readonly string[], now: number): Built {
+  const next: Built = {};
+  for (const [id, v] of Object.entries(old)) {
+    const seen = here.includes(id) && now - v.seen > 10 * 60_000 ? now : v.seen;
+    if (now - seen <= FORGET_MS) next[id] = { set: v.set, seen };
+  }
+  for (const [id, set] of Object.entries(done)) if (next[id]?.set !== set) next[id] = { set, seen: now };
+  if (JSON.stringify(next) !== JSON.stringify(old)) write(file, { v: 1, sessions: next });
+  return next;
 }

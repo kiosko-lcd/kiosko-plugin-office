@@ -6,12 +6,15 @@ its own: a planet, its clouds and the stars.
 
     python3 scripts/hd/landscapes.py <out folder> [world]
 """
+import os
 import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 W, H, Y0 = 1920, 260, 84  # the strip of the office's picture the windows show
 S = 2
+# FULL=1: kept at the size they are worked out at, twice the office's (4K screens).
+FULL = S if os.environ.get('FULL') else 1
 w, h = W * S, H * S
 yy, xx = np.mgrid[0:h, 0:w].astype(np.float32) / S
 
@@ -63,11 +66,11 @@ class Layer:
 
     def save(self, name, glow=0):
         rgb = self.rgb
-        im = Image.fromarray((np.dstack([rgb, self.a]).clip(0, 1) * 255).astype(np.uint8), 'RGBA').resize((W, H), Image.LANCZOS)
+        im = Image.fromarray((np.dstack([rgb, self.a]).clip(0, 1) * 255).astype(np.uint8), 'RGBA').resize((W * FULL, H * FULL), Image.LANCZOS)
         if glow:
             p = np.asarray(im, np.float32) / 255
             lit = p[..., :3] * p[..., 3:] * (p[..., :3].max(-1, keepdims=True) > 0.62)
-            b = sum(np.asarray(Image.fromarray((lit * 255).clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), np.float32) / 255 * k for r, k in ((2, 0.7), (7, 0.6)))
+            b = sum(np.asarray(Image.fromarray((lit * 255).clip(0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r * FULL)), np.float32) / 255 * k for r, k in ((2, 0.7), (7, 0.6)))
             rgb = 1 - (1 - p[..., :3]) * (1 - (b * glow).clip(0, 1))
             im = Image.fromarray((np.dstack([rgb, np.maximum(p[..., 3], (b.max(-1) * glow).clip(0, 1) * 0.6)]).clip(0, 1) * 255).astype(np.uint8), 'RGBA')
         im.save(f'{out}/{name}.png')
@@ -275,7 +278,7 @@ def aurora(name):
         d = base[None] - yy
         up = np.where(d > 0, np.exp(-d / (26 + 60 * rays[None])), np.exp(d / 5))
         a += (lerp(c(col1), c(col2), np.clip(d / 85, 0, 1)[..., None])) * (up * br[None] * (0.35 + 0.9 * rays[None]))[..., None]
-    a = np.asarray(Image.fromarray((a.clip(0, 1) * 255).astype(np.uint8)).resize((W, H), Image.LANCZOS))
+    a = np.asarray(Image.fromarray((a.clip(0, 1) * 255).astype(np.uint8)).resize((W * FULL, H * FULL), Image.LANCZOS))
     Image.fromarray(a).save(f'{out}/aurora-{name}.png')
 
 

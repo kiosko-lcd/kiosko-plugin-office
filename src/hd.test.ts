@@ -9,7 +9,7 @@ import { validate, type AnimationFrame } from '@kiosko/sdk';
 import { registerPanelFonts } from '@kiosko/sdk/testing';
 import { artReady, forgetPictures, heldPictures, preloadArt, STYLES, useArtCanvas, type Style } from './art.ts';
 import { demoSessions } from './demo.ts';
-import { BORED_AFTER_MS, catAt, cellOf, fallKind, frameOf, HD, moodOf, sunIn, towerStep, type HdPose } from './hd.ts';
+import { BORED_AFTER_MS, buildOf, buildStep, catAt, cellOf, fallKind, frameOf, HD, moodOf, SETS, sunIn, type HdPose } from './hd.ts';
 import { DOOR_HD, internSpots, layoutOffice, placeLabels, POSE, SEAT_SPAN_HD, SEATS_HD } from './layout.ts';
 import { PEOPLE } from './people.ts';
 import { changed, MIN, paint } from './paint.testkit.ts';
@@ -62,7 +62,7 @@ test('the pictures: everybody in every pose, inside their sheets, and every offi
     }
     for (const f of ['day', 'night', 'sun', 'land-day']) assert.ok(statSync(new URL(`../assets/hd/${style}-${f}.webp`, import.meta.url)).size > 1000);
   }
-  for (const [k, n] of Object.entries({ cat_walk: 6, cat_sit: 3, cat_sleep: 2, tower_bricks: 8, chair_empty: 1, thing_tree: 1, thing_garland: 1, thing_pumpkins: 1, thing_pizza: 1 })) assert.equal(HD.things[k]?.length, n, k);
+  for (const [k, n] of Object.entries({ cat_walk: 6, cat_sit: 3, cat_sleep: 2, chair_empty: 1, thing_tree: 1, thing_garland: 1, thing_pumpkins: 1, thing_pizza: 1 })) assert.equal(HD.things[k]?.length, n, k);
 });
 
 test('bored after ten minutes at your door or resting, never at a desk; quiet at night', () => {
@@ -79,11 +79,38 @@ test('bored after ten minutes at your door or resting, never at a desk; quiet at
   // One pastime for ten minutes, then another.
   assert.equal(at('a', 11, 'door', POSE.hand), at('a', 19, 'door', POSE.hand));
   assert.notEqual(at('a', 11, 'door', POSE.hand), at('a', 21, 'door', POSE.hand));
-  // The tower grows, and is done before the pastime ends.
-  const steps = Array.from({ length: 10 }, (_, m) => towerStep(NOON - BORED_AFTER_MS - m * MIN, NOON));
+  // A set grows, and is done before the pastime ends.
+  const steps = Array.from({ length: 10 }, (_, m) => buildStep(NOON - BORED_AFTER_MS - m * MIN, NOON));
   assert.deepEqual(steps, [...steps].sort((a, b) => a - b));
   assert.equal(steps[0], 0);
   assert.equal(steps[9], 7);
+});
+
+test('each has a set of their own to build, keeps it beside them and builds another the next time', () => {
+  for (const set of SETS) assert.equal(HD.things[`set_${set}`]?.length, 8, set);
+  const who = (id: string, mins: number, place: 'desk' | 'door' = 'door') => ({ id, place, pose: place === 'desk' ? POSE.typing : POSE.hand, session: { since: NOON - mins * MIN } }) as never;
+  const seen = new Set<string>();
+  for (let i = 0; i < 60; i++) {
+    const id = `s${i}`, first = [11, 21, 31, 41, 51].find((m) => moodOf(who(id, m), NOON) === 'bricks')!;
+    assert.equal(buildOf(who(id, first - 2), NOON), null, 'nothing before');
+    const b = buildOf(who(id, first), NOON)!;
+    seen.add(b.set);
+    assert.equal(b.step, 0);
+    assert.deepEqual(buildOf(who(id, first + 8), NOON), { set: b.set, step: 7 });
+    assert.deepEqual(buildOf(who(id, first + 25), NOON), { set: b.set, step: 7 }, 'still beside them');
+    assert.notEqual(buildOf(who(id, first + 50), NOON)!.set, b.set, 'another one');
+    assert.equal(buildOf(who(id, first, 'desk'), NOON), null);
+  }
+  assert.equal(seen.size, SETS.length);
+});
+
+test('what they built goes with them to their desk', async () => {
+  const base = { now: NOON, options: { office: 'loft', rack: 'off', showYou: false } };
+  const typing = layoutOffice(demoSessions(NOON, 'en'), { now: NOON, zombieMs: 15 * MIN, hd: true }).actors.find((a) => a.place === 'desk')!;
+  const a = await shown(base), b = await shown({ ...base, builds: { [typing.id]: 'rocket' } });
+  const near = (x: number) => Math.abs(x - typing.x - (typing.slot === 7 ? -56 : 56)) < 36;
+  assert.ok(changed(a, b, (x, y) => near(x) && y > 250 && y < 330) > 80);
+  assert.equal(changed(a, b, (x) => !near(x)), 0);
 });
 
 test('every cycle ends where it began, and only asks for frames there are', () => {

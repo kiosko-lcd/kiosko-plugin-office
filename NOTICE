@@ -22,8 +22,8 @@ High definition (assets/hd/)
   scripts/hd/ (a small modelling kit and a path tracer in JavaScript;
   the views outside the windows, in Python): no other artwork, models,
   textures or tools were used. To make them again: bake-office.mjs and
-  grade-office.mjs for each office, landscapes.py, bake-people.mjs, then
-  pack-hd.py.
+  grade-office.mjs for each office, landscapes.py and paint-land.mjs,
+  bake-people.mjs, then pack-hd.py. ink.mjs is the brush and the ink.
 
 Weather
   The weather in the windows comes from the Weather plugin
