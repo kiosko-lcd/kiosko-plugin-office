@@ -11,7 +11,7 @@ import { preloadArt, preloadDeco, STYLES } from './art.ts';
 import { demoSessions } from './demo.ts';
 import { layoutOffice } from './layout.ts';
 import { assignPeople } from './people.ts';
-import { flashAt } from './scene.ts';
+import { flashAt, paintedWhole } from './scene.ts';
 import plugin, { visit } from './index.ts';
 import { CYCLE_FRAMES, STRIKE_FRAMES, STRIKE_GAP, VISIT_FPS, VISIT_SECONDS, visitMotion, visitPlan } from './visit.ts';
 import { skyOfCode } from './weather.ts';
@@ -178,4 +178,14 @@ test('a storm visit flashes in the windows; without lightning, or on the space s
   assert.ok(differ(frame(off, flash - 3), frame(off, flash)) < 20_000);
   const space = (await prepare({ code: 95, seed: 3, options: { office: 'space' } }))!;
   assert.ok(differ(frame(space, flash - 3), frame(space, flash)) < 20_000);
+});
+
+test('in high definition: whole from its first frame, and it moves', async () => {
+  const p = (await prepare({ options: { graphics: 'hd', office: 'loft' } }))!;
+  const a = frame(p as never, 0), again = frame(p as never, 0), b = frame(p as never, 5), pixel = frame((await prepare({ options: { office: 'loft' } })) as never, 0);
+  const differ = (x: Uint8ClampedArray, y: Uint8ClampedArray) => x.reduce((n, v, i) => n + (v !== y[i] ? 1 : 0), 0);
+  assert.ok(paintedWhole(), 'every picture was ready');
+  assert.equal(differ(a, again), 0);
+  assert.ok(differ(a, b) > 1000, 'people move');
+  assert.ok(differ(a, pixel) > 400_000, 'it is the other office');
 });

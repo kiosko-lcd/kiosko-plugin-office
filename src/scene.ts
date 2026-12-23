@@ -16,7 +16,8 @@
 import type { Canvas, Formatters, Graphics, Image, Localized, PluralForms, Theme } from '@kiosko/sdk';
 import type * as Kit from '@loksly/lcd-canvas-kit';
 import { lookOf, type AgentSetting } from './agents.ts';
-import { ART, decoPicture, officePicture, skyMask, spriteOf, type Needs, type Rect, type Style } from './art.ts';
+import { ART, decoPicture, officePicture, skyMask, spriteOf, STYLES, type Needs, type Rect, type Style } from './art.ts';
+import { buildingFor, spotsOf, type Box, type Building, type Floor, type Transform } from './building.ts';
 import type { Coffee } from './coffee.ts';
 import type { YouState } from './home.ts';
 import type { RackState } from './rack.ts';
@@ -25,12 +26,15 @@ import type { DecoPicture } from './art.ts';
 import { cupStep, paperStep } from './desk.ts';
 import { createCanvas } from './canvas.ts';
 import { hashString } from './hash.ts';
-import { BOSS, claims, EXIT, GLASS, GLASS_DOOR, internsMoreAt, FLOOR, INTERN_FLOOR, INTERN_SCALE, OVERFLOW_AT, PIZZA_AT, PLATE, POSE, POT, RACK, SEATS, SITTING, WORLD, placeLabels, type Activity, type Actor, type Layout, type Place, type Pose } from './layout.ts';
+import { hdFigures, hdLabelRect, hdNeeds, hdRect, isFine, keepTiles, moodOf, paintHd } from './hd.ts';
+import { forgetRoofs, paintRoof, paintStreet, roofFiles } from './roof.ts';
+import { BOSS, claims, COFFEE, EXIT, GLASS, GLASS_DOOR, internsMoreAt, FLOOR, INTERN_FLOOR, INTERN_SCALE, OVERFLOW_AT, PIZZA_AT, PLATE, POSE, POT, RACK, SEATS, SITTING, WORLD, placeLabels, type Activity, type Actor, type Layout, type Place, type Pose } from './layout.ts';
 import { mix, skyColors } from './light.ts';
 import type { SessionView } from './types.ts';
 import type { Sky } from './weather.ts';
 import { ACTIVITY, AT_WORK, WORDS } from './words.ts';
 
+export type GraphicsMode = 'pixel' | 'hd';
 export type LabelMode = 'agent' | 'branch' | 'state' | 'none';
 
 export interface Light {
@@ -48,16 +52,26 @@ export interface Leaver {
   x: number;
   pose: Pose;
   person: number;
+  /** The building's floor it was on (none: the ground one). */
+  floor?: number;
   /** An intern: smaller, and back to its desk (`to`) rather than out of the door. */
   intern?: boolean;
   to?: number;
 }
 
 export type Motion =
-  | { kind: 'work'; t: number; i: number }
+  | { kind: 'work'; t: number; i: number; seed?: number }
   | { kind: 'party'; t: number; i: number }
   | { kind: 'storm'; t: number; i: number; seed: number }
-  | { kind: 'walk'; t: number; from: Record<string, { x: number; pose: Pose; place: Place }>; gone: Leaver[] };
+  | { kind: 'walk'; t: number; from: Record<string, From>; gone: Leaver[] };
+
+/** Where someone was before a walk. */
+export interface From {
+  x: number;
+  pose: Pose;
+  place: Place;
+  floor?: number;
+}
 
 export interface SceneInput {
   layout: Layout;
@@ -73,6 +87,8 @@ export interface SceneInput {
   youName: string;
   agents: readonly AgentSetting[];
   branches: Record<string, string>;
+  /** The set of bricks each session finished while it waited: on its desk, in high definition. */
+  builds?: Record<string, string>;
   now: number;
   theme: Theme;
   kit: typeof Kit;
@@ -98,48 +114,23 @@ export interface SceneInput {
   cheer?: readonly string[];
   /** Friday's pizza on the meeting table. */
   pizza?: boolean;
+  /** Pixel art (the default: the cheapest to paint), or the high definition office (see hd.ts). */
+  graphics?: GraphicsMode;
+  /** Each floor of a building another world: the week's, from today's up. */
+  mixed?: boolean;
+  /** Large enough for the high definition pictures of twice the size. */
+  fine?: boolean;
+  /** The floor being painted (see `onFloor`): where its layers are kept, what it shows of the office, and whether the cat is on it. */
+  floor?: { key: string; x0: number; x1: number; cat: boolean };
 }
 
 // ---------- Geometry ----------
 
-export interface Box {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+export type { Box, Transform } from './building.ts';
 
-/** From the office picture to the panel: `panel = o + world * s`. */
-export interface Transform {
-  s: number;
-  ox: number;
-  oy: number;
-  /** The small view: the part by your door, the queue as a list. */
-  door: boolean;
-}
-
-/** Where your door is, for the small view. */
-const DOOR_FOCUS = 1560;
-/** The part of the office the small view needs, at least: the window and your glass office. */
-const DOOR_SPAN = 590;
-
-/** Wide enough for the whole office? */
-export function isWide(box: Box): boolean {
-  return box.w >= 480 && box.w / box.h >= 2;
-}
-
+/** Every floor's transform is in its building (see building.ts); this is the ground one's. */
 export function transformFor(box: Box): Transform {
-  if (isWide(box)) {
-    const s = Math.min(box.w / WORLD.w, box.h / WORLD.h);
-    return { s, ox: Math.round(box.x + (box.w - WORLD.w * s) / 2), oy: Math.round(box.y + (box.h - WORLD.h * s) / 2), door: false };
-  }
-  const s = Math.max(box.h / WORLD.h, box.w / DOOR_SPAN);
-  const vw = box.w / s;
-  const x0 = Math.max(0, Math.min(WORLD.w - vw, DOOR_FOCUS - vw * 0.55));
-  const vh = box.h / s;
-  // Taller than the picture's share: keep the floor in, crop the ceiling.
-  const y0 = Math.max(0, Math.min(WORLD.h - vh, (WORLD.h - vh) * 0.75));
-  return { s, ox: Math.round(box.x - x0 * s), oy: Math.round(box.y - y0 * s), door: true };
+  return buildingFor(box).floors[0]!.tr;
 }
 
 /** Where a person's sprite is on the panel. */
@@ -189,7 +180,7 @@ interface Kept {
 }
 /** The office composed at a tile's size, by size (`w×h`), the last used last. */
 const bases = new Map<string, Kept>();
-/** Sizes kept: a bar and a small screen, say (an interlude plays at its screen's size, the same as its page's). */
+/** Tiles kept, each with its floors: a bar and a small screen, say (an interlude plays at its screen's size, the same as its page's). */
 const MAX_BASES = 2;
 /** Sizes whose last frame lacked a picture still being decoded (see `paintedWhole`). */
 const lacking = new Set<string>();
@@ -210,6 +201,8 @@ function baseKey(input: Pick<SceneInput, 'paintSky' | 'style' | 'sky' | 'light'>
 
 const sizeOf = (box: Pick<Box, 'w' | 'h'>) => `${Math.max(1, Math.round(box.w))}x${Math.max(1, Math.round(box.h))}`;
 
+export type NeedsInput = Pick<SceneInput, 'style' | 'light' | 'paintSky' | 'layout' | 'sky' | 'now' | 'graphics' | 'mixed' | 'fine'> & { motion?: Motion | undefined; you?: SceneInput['you'] };
+
 /**
  * The pictures a frame needs decoded: the office by day, by night or both
  * (only while the light goes, at dawn and dusk, or in a dark storm), its
@@ -217,7 +210,60 @@ const sizeOf = (box: Pick<Box, 'w' | 'h'>) => `${Math.max(1, Math.round(box.w))}
  * time the light changes a step would cost little time but leave the
  * process' memory more scattered than keeping them.
  */
-export function needsOf(input: Pick<SceneInput, 'style' | 'light' | 'paintSky' | 'layout'> & { motion?: Motion | undefined; you?: SceneInput['you'] }): Needs {
+export function needsOf(input: NeedsInput, box?: Box): Needs {
+  const b = box ? buildingFor(box) : null;
+  if (b) input = { ...input, fine: isFine(b.floors[0]!.tr.s) };
+  if (!b || (b.floors.length < 2 && !b.roof)) return floorNeeds(input);
+  // Every floor's, and what is seen from the roof.
+  const top = { ...input, style: styleAt(input, b, b.floors.length - 1) };
+  return mergeNeeds([...b.floors.map((f) => floorNeeds(onFloor(input, b, f))), ...(b.roof ? [{ style: top.style, day: false, night: false, sky: false, people: [], files: roofFiles(top) }] : [])], input.graphics === 'hd');
+}
+
+/** What several pictures need, together. */
+export function mergeNeeds(list: readonly Needs[], hd: boolean): Needs {
+  const files = [...new Set(list.flatMap((n) => n.files ?? []))];
+  const first = list[0]!;
+  if (hd) return { ...first, files };
+  const sorted = (x: readonly number[]) => [...new Set(x)].sort((a, b) => a - b);
+  const extra = sorted(list.flatMap((n) => n.extra ?? [])), offices = [...new Set(list.filter((n) => n.day || n.night).map((n) => n.style))].slice(1);
+  return { ...first, sky: list.some((n) => n.sky), people: sorted(list.flatMap((n) => n.people)), ...(extra.length ? { extra } : {}), ...(offices.length ? { offices } : {}), ...(files.length ? { views: files } : {}) };
+}
+
+/** The world of a floor: today's on yours; over it, when the office changes with the day, the days to come. */
+function styleAt(input: Pick<SceneInput, 'style' | 'mixed'>, b: Building, up: number): Style {
+  return input.mixed && !b.stretches ? STYLES[(STYLES.indexOf(input.style) + up) % STYLES.length]! : input.style;
+}
+
+/**
+ * The scene of one floor: who is on it and what happens there. Who changes
+ * floors goes out of one by its door and comes in by the other's.
+ */
+function onFloor<T extends NeedsInput & Partial<SceneInput>>(input: T, b: Building, f: Floor): T {
+  const here = (x: { floor?: number }) => (x.floor ?? 0) === f.up;
+  const layout = input.layout, style = styleAt(input, b, f.up);
+  let motion = input.motion;
+  if (motion?.kind === 'walk') {
+    const from = Object.fromEntries(Object.entries(motion.from).filter(([, p]) => here(p)));
+    const stay = new Set(layout.actors.filter(here).map((a) => a.id));
+    const left = layout.actors.filter((a) => !stay.has(a.id) && from[a.id]).map((a): Leaver => ({ id: a.id, x: from[a.id]!.x, pose: from[a.id]!.pose, person: a.person, floor: f.up }));
+    motion = { ...motion, from, gone: [...motion.gone.filter(here), ...left] };
+  } else if (motion?.kind === 'storm' && style === 'space') motion = { kind: 'work', t: motion.t, i: motion.i };
+  // "+N" once: by your door, and on the lowest floor that has the place.
+  const lowest = (has: (x0: number, x1: number) => boolean) => b.floors.find((q) => has(q.x0, q.x1))?.up === f.up;
+  const overflow = { door: f.up === 0 ? layout.overflow.door : 0, desk: lowest((x0, x1) => x0 < 900 && x1 > 900) ? layout.overflow.desk : 0, coffee: lowest((x0) => x0 < COFFEE[0]) ? layout.overflow.coffee : 0 };
+  const tile = b.floors.length > 1 ? `#${f.up}` : '';
+  const quarter = Math.floor(input.now / (15 * 60_000));
+  return {
+    ...input, style, ...(motion ? { motion } : {}),
+    layout: { ...layout, actors: layout.actors.filter(here), interns: layout.interns.filter(here), overflow },
+    // Your office is on the ground floor; upstairs, nobody is in.
+    ...(f.up > 0 ? { you: null, pizza: false } : {}),
+    floor: { key: tile, x0: f.x0, x1: f.x1, cat: hashString(`floor:${quarter}`) % b.floors.length === f.up },
+  };
+}
+
+function floorNeeds(input: NeedsInput): Needs {
+  if (input.graphics === 'hd') return hdNeeds(input);
   const night = nightStep(input.light.night);
   const people = new Set<number>();
   const extra = new Set<number>();
@@ -257,7 +303,7 @@ function baseFor(input: SceneInput, box: Box, tr: Transform): { canvas: Canvas; 
   const w = Math.max(1, Math.round(box.w)), h = Math.max(1, Math.round(box.h));
   const night = nightStep(input.light.night);
   const warmth = Math.round(input.light.warmth * 12) / 12;
-  const size = `${w}x${h}`;
+  const size = input.floor?.key ?? `${w}x${h}`;
   const key = baseKey(input);
   const kept = bases.get(size);
   if (kept) {
@@ -270,10 +316,10 @@ function baseFor(input: SceneInput, box: Box, tr: Transform): { canvas: Canvas; 
   const mask = skyKey(input) !== 'picture' ? skyMask(input.style) : null;
   if ((night < 1 && !day) || (night > 0 && !dark) || (skyKey(input) !== 'picture' && !mask)) return kept && kept.key.startsWith(`${input.style}|`) ? { canvas: kept.canvas, stale: true } : null;
   let k = kept;
-  if (!k) {
+  if (!k || k.canvas.width !== w || k.canvas.height !== h) {
     k = { key: '', canvas: createCanvas(w, h) };
     bases.set(size, k);
-    while (bases.size > MAX_BASES) bases.delete(bases.keys().next().value!);
+    keepTiles(bases, MAX_BASES);
   }
   const g = k.canvas.getContext('2d');
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -781,7 +827,16 @@ export function branchOf(s: SessionView, branches: Record<string, string>): stri
   return key ? branches[key] || undefined : undefined;
 }
 
-function paintLabels(g: Graphics, input: SceneInput, tr: Transform, box: Box, figures: Figure[]): void {
+/** What a label needs to know of who it is over. */
+interface Labelled {
+  id: string;
+  alpha: number;
+  intern: boolean;
+  actor: Actor | null;
+  rect: Rect;
+}
+
+function paintLabels(g: Graphics, input: SceneInput, tr: Transform, box: Box, figures: readonly Labelled[]): void {
   const { theme, kit } = input;
   const L = labelSize(tr.s), L2 = Math.max(9, Math.round(L * 0.82));
   const padX = Math.round(L * 0.35), padY = Math.max(2, Math.round(L * 0.18)), gapLine = Math.max(1, Math.round(L * 0.1));
@@ -799,13 +854,13 @@ function paintLabels(g: Graphics, input: SceneInput, tr: Transform, box: Box, fi
     const second = t.second ? kit.truncate(g, t.second, maxW, f2) : '';
     const w = Math.ceil(Math.max(badge + padX * 0.7 + kit.measureTracked(g, first, f1), second ? kit.measureTracked(g, second, f2) : 0)) + padX * 2;
     const h = padY * 2 + L + (second ? gapLine + L2 : 0);
-    const r = spriteRect(tr, f.person, f.pose, f.x, f.lift);
+    const r = f.rect;
     texts.set(f.id, { t, first, second });
     // A senior's halo stays in sight: its label a little higher.
-    const halo = f.actor.rank === 'senior' ? Math.round(8 * tr.s) : 0;
+    const halo = f.actor.rank === 'senior' ? Math.round((input.graphics === 'hd' ? 12 : 8) * tr.s) : 0;
     wishes.push({ id: f.id, x: r.x + r.w / 2, bottom: r.y - Math.max(2, Math.round(4 * tr.s)) - halo, w, h, priority: t.claim ? 1 : 0 });
   }
-  const placed = placeLabels(wishes, { minX: box.x + 2, maxX: box.x + box.w - 2, minY: box.y + 2, gap: Math.max(2, Math.round(3 * tr.s)), rows: 4 });
+  const placed = placeLabels(wishes, { minX: box.x + 2, maxX: box.x + box.w - 2, minY: box.y + 2, gap: Math.max(2, Math.round(3 * tr.s)), rows: input.graphics === 'hd' ? 6 : 4 });
   for (const [id, r] of placed) {
     const x = texts.get(id)!;
     roundRect(g, r.x, r.y, r.w, r.h, Math.round(L * 0.3));
@@ -933,35 +988,36 @@ function paintQueueList(g: Graphics, input: SceneInput, box: Box): void {
 
 // ---------- The whole scene ----------
 
+/** The places there are in a tile of this size, for the layout. */
+export const floorsFor = (box: Box, graphics: GraphicsMode | undefined) => spotsOf(buildingFor(box), graphics === 'hd');
+
+/** Whether a tile this size shows only the part by your door. */
+export const smallView = (box: Box): boolean => buildingFor(box).door;
+
 /** Where the figures are drawn in this frame, for taps. */
-export function hitRects(input: Pick<SceneInput, 'layout' | 'motion'>, box: Box): { id: string; rect: Rect }[] {
-  const tr = transformFor(box);
+export function hitRects(input: Pick<SceneInput, 'layout' | 'motion' | 'graphics'> & { now?: number }, box: Box): { id: string; rect: Rect }[] {
+  const floors = buildingFor(box).floors;
+  const on = new Map([...input.layout.actors, ...input.layout.interns].map((a) => [a.id, a.floor]));
   // An intern is part of its session: a tap on it shows its session's card.
   return figuresOf(input.layout, input.motion)
     .filter((f) => f.actor || f.intern)
-    .map((f) => ({ id: f.intern ? f.id.slice(0, f.id.lastIndexOf('~')) : f.id, rect: spriteRect(tr, f.person, f.pose, f.x, f.lift, f.intern) }));
+    .map((f) => {
+      const tr = (floors[on.get(f.id) ?? 0] ?? floors[0]!).tr;
+      return { id: f.intern ? f.id.slice(0, f.id.lastIndexOf('~')) : f.id, rect: input.graphics === 'hd' ? hdRect(tr, { ...f, pose: f.actor ? moodOf(f.actor, input.now ?? 0) : 'paper', frame: 0, flip: false }) : spriteRect(tr, f.person, f.pose, f.x, f.lift, f.intern) };
+    });
 }
 
-export function paintScene(g: Graphics, box: Box, input: SceneInput): void {
-  const tr = transformFor(box);
-  const { theme } = input;
-  const band = ART.offices[input.style]?.band ?? ['#151d28', '#131c26'];
-  g.save();
-  g.beginPath();
-  g.rect(box.x, box.y, box.w, box.h);
-  g.clip();
-  // The dark bands of the picture, for a tile of another shape.
-  g.fillStyle = band[0];
-  g.fillRect(box.x, box.y, box.w, Math.ceil(box.h / 2));
-  g.fillStyle = band[1];
-  g.fillRect(box.x, box.y + Math.floor(box.h / 2), box.w, Math.ceil(box.h / 2));
-  const size = sizeOf(box);
+interface Painted {
+  /** Who is in it and where, for the labels. */
+  figures: Labelled[];
+  /** Nothing is still being decoded. */
+  whole: boolean;
+}
+
+/** The office in pixel art, up to the labels (null: its pictures are still being decoded). */
+function paintOffice(g: Graphics, box: Box, tr: Transform, input: SceneInput): Painted | null {
   const base = baseFor(input, box, tr);
-  if (!base) {
-    lacking.add(size);
-    g.restore();
-    return;
-  }
+  if (!base) return null;
   // Something still being decoded: this frame is painted again soon.
   const needs = needsOf(input);
   const whole = !base.stale && needs.people.every((p) => spriteOf(p, 0)?.picture) && (needs.extra ?? []).every((p) => spriteOf(p, POSE.phone)?.picture) && extraPictures(input).every((d) => decoPicture(d));
@@ -991,7 +1047,7 @@ export function paintScene(g: Graphics, box: Box, input: SceneInput): void {
   paintRanks(g, tr, figures);
   // On the table, in front of whoever sits there.
   if (input.pizza) paintPizza(g, tr);
-  if (sad) paintSadBubble(g, tr, sad);
+  if (sad) paintSadBubble(g, tr, spriteRect(tr, sad.person, sad.pose, sad.x, sad.lift));
   if (input.cheer?.length) {
     const falling = m && m.t > 0 && m.t < 1 ? m.t : null;
     for (const id of input.cheer) {
@@ -1004,44 +1060,118 @@ export function paintScene(g: Graphics, box: Box, input: SceneInput): void {
     g.fillStyle = `rgba(235,240,255,${room})`;
     g.fillRect(box.x, box.y, box.w, box.h);
   }
-  // Your name on the glass office (and where you are, when you are on the phone or out).
-  const plateName = input.youName.trim() || input.t(WORDS.you);
-  const plate = you?.state === 'call' ? `${plateName} · ${input.t(WORDS.onCall)}` : you?.state === 'out' ? `${plateName} · ${input.t(WORDS.out)}` : plateName;
-  const ps = Math.max(9, Math.round(labelSize(tr.s) * 0.85));
-  const px = tr.ox + PLATE.x * tr.s, py = tr.oy + PLATE.y * tr.s;
-  if (px > box.x + 20 && px < box.x + box.w - 20) {
-    const pf = { size: ps, family: theme.fonts.sansBold };
-    const text = input.kit.truncate(g, plate, Math.max(60, box.w - 16 - ps), pf);
-    // Kept inside the tile: a longer plate (on a call, out) moves left.
-    const half = input.kit.measureTracked(g, text, pf) / 2 + ps / 2;
-    pill(g, input, text, Math.max(box.x + 2 + half, Math.min(px, box.x + box.w - 2 - half)), py, ps, you?.state === 'out' ? theme.colors.inkDim : theme.colors.ink);
+  return { figures: figures.map((f) => ({ ...f, rect: spriteRect(tr, f.person, f.pose, f.x, f.lift) })), whole };
+}
+
+/** The high definition office, up to the labels. */
+function paintOfficeHd(g: Graphics, box: Box, tr: Transform, input: SceneInput): Painted | null {
+  const figures = hdFigures(input);
+  const whole = paintHd(g, box, tr, input, figures);
+  if (whole === null) return null;
+  const labelled = figures.map((f) => ({ id: f.id, alpha: f.pose === 'walk' ? Math.min(f.alpha, 0.99) : f.alpha, intern: f.intern, actor: f.actor, rect: hdLabelRect(tr, f) }));
+  const c = input.coffee;
+  const sad = c && (c.low || c.out) ? labelled.find((f) => f.actor?.place === 'coffee' && f.actor.slot === 0 && f.alpha >= 1) : undefined;
+  if (sad) paintSadBubble(g, tr, sad.rect);
+  if (input.cheer?.length) {
+    const m = input.motion, falling = m && m.t > 0 && m.t < 1 ? m.t : null;
+    for (const id of input.cheer) {
+      const f = figures.find((x) => x.id === id && x.alpha > 0);
+      if (f) paintConfetti(g, tr, f.x, hashString(id), falling);
+    }
   }
-  else if (you && you.state !== 'in') {
-    // Your office out of the tile (a narrow screen): where you are, at the bottom.
-    const pf = { size: ps, family: theme.fonts.sansBold };
-    const text = input.kit.truncate(g, plate, Math.max(40, box.w - 8 - ps), pf);
-    pill(g, input, text, box.x + box.w / 2, box.y + box.h - ps, ps, theme.colors.ink);
+  if (input.seasons.includes('newyear')) paintNewYear(g, tr);
+  if (input.you?.state === 'call') paintOnCall(g, input, tr);
+  return { figures: labelled, whole };
+}
+
+export function paintScene(g: Graphics, box: Box, input: SceneInput): void {
+  const b = buildingFor(box);
+  input = { ...input, fine: isFine(b.floors[0]!.tr.s) };
+  const size = sizeOf(box);
+  const band = ART.offices[input.style]?.band ?? ['#151d28', '#131c26'];
+  g.save();
+  g.beginPath();
+  g.rect(box.x, box.y, box.w, box.h);
+  g.clip();
+  // The dark bands of the picture, for a tile of another shape.
+  g.fillStyle = band[0];
+  g.fillRect(box.x, box.y, box.w, Math.ceil(box.h / 2));
+  g.fillStyle = band[1];
+  g.fillRect(box.x, box.y + Math.floor(box.h / 2), box.w, Math.ceil(box.h / 2));
+  let whole = true;
+  const s = b.floors[0]!.tr.s, top = b.floors.length - 1;
+  if (b.roof && !paintRoof(g, { ...input, style: styleAt(input, b, top) }, b.roof, s, size)) whole = false;
+  if (b.street) paintStreet(g, input, b.street, s, size);
+  const chosen = input.view ? input.layout.actors.find((a) => a.id === input.view!.id) : undefined;
+  let card: { tr: Transform; rect: Rect | null } | null = null;
+  // From the top down.
+  for (const f of [...b.floors].reverse()) {
+    const alone = b.floors.length === 1;
+    const on = alone ? input : onFloor(input, b, f);
+    const figures = paintFloor(g, f, { ...on, floor: { ...(on.floor ?? { x0: f.x0, x1: f.x1, cat: true }), key: alone ? size : `${size}#${f.up}` } }, () => (whole = false));
+    if (chosen && (chosen.floor ?? 0) === f.up && figures) card = { tr: f.tr, rect: figures.find((q) => q.id === chosen.id)?.rect ?? null };
   }
-  if (tr.door) {
-    paintQueueList(g, input, box);
-  } else {
+  if (chosen && card) paintCard(g, input, card.tr, box, chosen, card.rect);
+  g.restore();
+  if (whole) lacking.delete(size);
+  else lacking.add(size);
+}
+
+/** One floor, with its names and signs (null: its pictures are still being decoded). */
+function paintFloor(g: Graphics, floor: Floor, input: SceneInput, lacks: () => void): readonly Labelled[] | null {
+  const { box, tr } = floor;
+  const { theme } = input;
+  g.save();
+  g.beginPath();
+  g.rect(box.x, box.y, box.w, box.h);
+  g.clip();
+  const people = input.graphics === 'hd' ? paintOfficeHd(g, box, tr, input) : paintOffice(g, box, tr, input);
+  if (!people) {
+    lacks();
+    g.restore();
+    return null;
+  }
+  const { figures, whole } = people;
+  if (!whole) lacks();
+  if (floor.up === 0) paintPlate(g, input, tr, box);
+  if (tr.door) paintQueueList(g, input, box);
+  else {
     paintLabels(g, input, tr, box, figures);
     const L = labelSize(tr.s);
     // More subagents than interns by a desk.
     for (const a of input.layout.actors) {
       const n = input.layout.internsMore[a.id];
-      if (n) pill(g, input, `+${n}`, tr.ox + internsMoreAt(a.slot) * tr.s, tr.oy + (FLOOR + 2) * tr.s, Math.max(9, Math.round(L * 0.75)), theme.colors.ink);
+      if (n) pill(g, input, `+${n}`, tr.ox + internsMoreAt(a.slot, input.graphics === 'hd') * tr.s, tr.oy + (FLOOR + 2) * tr.s, Math.max(9, Math.round(L * 0.75)), theme.colors.ink);
     }
     for (const place of ['desk', 'door', 'coffee'] as const) {
       const n = input.layout.overflow[place];
-      if (n > 0) pill(g, input, input.t(WORDS.more).replace('{n}', String(n)), tr.ox + OVERFLOW_AT[place] * tr.s, tr.oy + (FLOOR - 150) * tr.s, L, place === 'door' ? theme.colors.warn : theme.colors.ink);
+      // Its place may be out of the stretch a floor shows: by the edge then.
+      const x = Math.max(box.x + L * 1.6, Math.min(box.x + box.w - L * 1.6, tr.ox + OVERFLOW_AT[place] * tr.s));
+      if (n > 0) pill(g, input, input.t(WORDS.more).replace('{n}', String(n)), x, tr.oy + (FLOOR - 150) * tr.s, L, place === 'door' ? theme.colors.warn : theme.colors.ink);
     }
   }
-  const chosen = input.view ? input.layout.actors.find((a) => a.id === input.view!.id) : undefined;
-  if (chosen) paintCard(g, input, tr, box, chosen, spriteRect(tr, chosen.person, chosen.pose, chosen.x));
   g.restore();
-  if (whole) lacking.delete(size);
-  else lacking.add(size);
+  return figures;
+}
+
+/** Your name on the glass office (and where you are, when you are on the phone or out). */
+function paintPlate(g: Graphics, input: SceneInput, tr: Transform, box: Box): void {
+  const { theme, you } = input;
+  const plateName = input.youName.trim() || input.t(WORDS.you);
+  const plate = you?.state === 'call' ? `${plateName} · ${input.t(WORDS.onCall)}` : you?.state === 'out' ? `${plateName} · ${input.t(WORDS.out)}` : plateName;
+  const ps = Math.max(9, Math.round(labelSize(tr.s) * 0.85));
+  const px = tr.ox + PLATE.x * tr.s, py = tr.oy + PLATE.y * tr.s;
+  const pf = { size: ps, family: theme.fonts.sansBold };
+  if (px > box.x + 20 && px < box.x + box.w - 20) {
+    const text = input.kit.truncate(g, plate, Math.max(60, box.w - 16 - ps), pf);
+    // Kept inside the tile: a longer plate (on a call, out) moves left.
+    const half = input.kit.measureTracked(g, text, pf) / 2 + ps / 2;
+    pill(g, input, text, Math.max(box.x + 2 + half, Math.min(px, box.x + box.w - 2 - half)), py, ps, you?.state === 'out' ? theme.colors.inkDim : theme.colors.ink);
+  } else if (you && you.state !== 'in') {
+    // Your office out of the tile (a narrow screen): where you are, at the bottom.
+    const text = input.kit.truncate(g, plate, Math.max(40, box.w - 8 - ps), pf);
+    pill(g, input, text, box.x + box.w / 2, box.y + box.h - ps, ps, theme.colors.ink);
+  }
 }
 
 // ---------- Desks: papers for tokens, cups for cost ----------
@@ -1096,6 +1226,28 @@ function paintDesks(g: Graphics, input: SceneInput, tr: Transform): void {
 
 // ---------- Decorations by date ----------
 
+/** Confetti and streamers: drawn, the same every frame. */
+function paintNewYear(g: Graphics, tr: Transform): void {
+  const s = tr.s;
+  const { x0, x1, y0, y1 } = DECO_AT.confetti;
+  const r = rng(2027);
+  const colors = ['#f2c14e', '#e85d75', '#4cc9f0', '#80ed99', '#c77dff', '#ffffff'];
+  for (let i = 0; i < 150; i++) {
+    g.fillStyle = colors[i % colors.length]!;
+    const x = x0 + r() * (x1 - x0), y = y0 + Math.pow(r(), 1.6) * (y1 - y0);
+    g.fillRect(Math.round(tr.ox + x * s), Math.round(tr.oy + y * s), Math.max(1, Math.round((r() < 0.5 ? 3 : 2) * s)), Math.max(1, Math.round(2 * s)));
+  }
+  g.lineWidth = Math.max(1, 2 * s);
+  for (let k = 0; k < 9; k++) {
+    const x = x0 + 40 + k * ((x1 - x0 - 80) / 8);
+    g.strokeStyle = colors[k % 5]!;
+    g.beginPath();
+    g.moveTo(tr.ox + x * s, tr.oy + y0 * s);
+    for (let j = 1; j <= 8; j++) g.lineTo(tr.ox + (x + (j % 2 ? 4 : -4)) * s, tr.oy + (y0 + j * 7) * s);
+    g.stroke();
+  }
+}
+
 function paintDecorations(g: Graphics, input: SceneInput, tr: Transform): void {
   const seasons = input.seasons;
   if (!seasons.length) return;
@@ -1117,26 +1269,7 @@ function paintDecorations(g: Graphics, input: SceneInput, tr: Transform): void {
     put(decoPicture('tree'), DECO_AT.tree.x, DECO_AT.tree.floor);
   }
   if (seasons.includes('halloween')) put(decoPicture('pumpkins'), DECO_AT.pumpkins.x, DECO_AT.pumpkins.floor);
-  if (seasons.includes('newyear')) {
-    // Confetti and streamers: drawn, the same every frame.
-    const { x0, x1, y0, y1 } = DECO_AT.confetti;
-    const r = rng(2027);
-    const colors = ['#f2c14e', '#e85d75', '#4cc9f0', '#80ed99', '#c77dff', '#ffffff'];
-    for (let i = 0; i < 150; i++) {
-      g.fillStyle = colors[i % colors.length]!;
-      const x = x0 + r() * (x1 - x0), y = y0 + Math.pow(r(), 1.6) * (y1 - y0);
-      g.fillRect(Math.round(tr.ox + x * s), Math.round(tr.oy + y * s), Math.max(1, Math.round((r() < 0.5 ? 3 : 2) * s)), Math.max(1, Math.round(2 * s)));
-    }
-    g.lineWidth = Math.max(1, 2 * s);
-    for (let k = 0; k < 9; k++) {
-      const x = x0 + 40 + k * ((x1 - x0 - 80) / 8);
-      g.strokeStyle = colors[k % 5]!;
-      g.beginPath();
-      g.moveTo(tr.ox + x * s, tr.oy + y0 * s);
-      for (let j = 1; j <= 8; j++) g.lineTo(tr.ox + (x + (j % 2 ? 4 : -4)) * s, tr.oy + (y0 + j * 7) * s);
-      g.stroke();
-    }
-  }
+  if (seasons.includes('newyear')) paintNewYear(g, tr);
   g.imageSmoothingEnabled = true;
 }
 
@@ -1150,12 +1283,15 @@ export function forgetKept(): void {
   bases.clear();
   lacking.clear();
   drops.clear();
+  forgetRoofs();
 }
 
 // ---------- 0.2: the coffee pot, the pizza, the confetti, the sign on your door ----------
 
 /** The small pictures a frame needs besides the office and its people: the decorations, Friday's pizza. */
-export function extraPictures(input: Pick<SceneInput, 'seasons' | 'pizza'>): DecoPicture[] {
+export function extraPictures(input: Pick<SceneInput, 'seasons' | 'pizza' | 'graphics'>): DecoPicture[] {
+  // In high definition they come with the rest.
+  if (input.graphics === 'hd') return [];
   return [...picturesOf(input.seasons), ...(input.pizza ? (['pizza'] as const) : [])];
 }
 
@@ -1220,9 +1356,8 @@ function paintPizza(g: Graphics, tr: Transform): void {
 }
 
 /** A small bubble with a sad face over someone looking at the empty pot. */
-function paintSadBubble(g: Graphics, tr: Transform, f: Figure): void {
+function paintSadBubble(g: Graphics, tr: Transform, r: Rect): void {
   const s = tr.s;
-  const r = spriteRect(tr, f.person, f.pose, f.x, f.lift);
   const w = Math.max(10, 20 * s), h = Math.max(8, 15 * s);
   const x = r.x - w * 0.35, y = r.y - h - 2 * s;
   roundRect(g, x, y, w, h, h * 0.35);

@@ -8,6 +8,8 @@ import { skyOfCode } from './weather.ts';
 import type { SessionView } from './types.ts';
 
 export const MIN = 60_000;
+/** A clear noon. */
+export const DAYLIGHT = { night: 0, warmth: 0, elevation: 30 };
 export const MADRID = { latitude: 40.4168, longitude: -3.7038, name: 'Madrid' };
 export const DEFAULTS = validate(office.options!, {}).value as Record<string, unknown>;
 
@@ -19,7 +21,7 @@ export function sourcesAt(now: number, code = 2, sessions: SessionView[] = demoS
   };
 }
 
-export function paint(o: { now: number; code?: number; sessions?: SessionView[]; options?: Record<string, unknown>; anim?: AnimationFrame; w?: number; h?: number }): Uint8ClampedArray {
+export function paint(o: { now: number; code?: number; sessions?: SessionView[]; options?: Record<string, unknown>; anim?: AnimationFrame; w?: number; h?: number; builds?: Record<string, string> }): Uint8ClampedArray {
   const w = o.w ?? 1920, h = o.h ?? 462;
   const theme = themeById('midnight');
   const c = createCanvas(w, h);
@@ -28,7 +30,7 @@ export function paint(o: { now: number; code?: number; sessions?: SessionView[];
     ...createBaseContext({ now: o.now, locale: 'en' }),
     location: MADRID,
     options: { ...DEFAULTS, ...o.options } as never,
-    data: { staff: {}, branches: DEMO_BRANCHES },
+    data: { staff: {}, branches: DEMO_BRANCHES, builds: o.builds ?? {} },
     sources: sourcesAt(o.now, o.code, o.sessions),
     working: true,
     box: { x: 0, y: 0, w, h },

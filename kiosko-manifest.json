@@ -9,7 +9,7 @@
     "zh-Hant": "辦公室",
     "zh-Hans": "办公室"
   },
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": {
     "en": "Your AI agent sessions as office workers in pixel art: what needs you queues at your door. Seven offices, the sun and the weather of your place in the windows.",
     "es": "Tus sesiones de agentes IA como oficinistas en pixel art: lo que te reclama hace cola en tu puerta. Siete oficinas, con el sol y el tiempo de tu ciudad en las ventanas.",
@@ -159,6 +159,7 @@
       ],
       "options": {
         "default": {
+          "graphics": "pixel",
           "office": "weekday",
           "labels": "agent",
           "groupBy": "type",
@@ -191,6 +192,48 @@
         "x-ui": {},
         "type": "object",
         "properties": {
+          "graphics": {
+            "title": "Graphics",
+            "description": "Pixel art costs the least to paint. High definition: seven offices in 3D, lit lamp by lamp, with people who walk, get bored after ten minutes (a game, bricks, a nap…) and an office cat; it takes about twice the CPU per frame, more little animations and some 55 MB more memory.",
+            "default": "pixel",
+            "x-ui": {
+              "label": {
+                "en": "Graphics",
+                "es": "Gráficos",
+                "de": "Grafik",
+                "zh-Hant": "畫面風格",
+                "zh-Hans": "画面风格"
+              },
+              "help": {
+                "en": "Pixel art costs the least to paint. High definition: seven offices in 3D, lit lamp by lamp, with people who walk, get bored after ten minutes (a game, bricks, a nap…) and an office cat; it takes about twice the CPU per frame, more little animations and some 55 MB more memory.",
+                "es": "El pixel art es lo que menos cuesta pintar. Alta definición: siete oficinas en 3D, iluminadas lámpara a lámpara, con gente que camina, se aburre a los diez minutos (consola, bloques, una siesta…) y un gato de oficina; gasta el doble de CPU por fotograma, se anima más a menudo y ocupa unos 55 MB más de memoria.",
+                "de": "Pixel-Art kostet beim Malen am wenigsten. High Definition: sieben Büros in 3D, Lampe für Lampe beleuchtet, mit Leuten, die gehen, sich nach zehn Minuten langweilen (Spielkonsole, Bausteine, ein Nickerchen…), und einer Bürokatze; braucht etwa doppelt so viel CPU pro Bild, bewegt sich öfter und belegt rund 55 MB mehr Speicher.",
+                "zh-Hant": "像素風繪製成本最低。高畫質：七間 3D 辦公室，每盞燈分別打光，人物會走路，等十分鐘就會無聊（打電動、堆積木、小睡……），還有一隻辦公室貓；每格 CPU 用量約兩倍，動畫較頻繁，記憶體約多 55 MB。",
+                "zh-Hans": "像素风绘制成本最低。高清：七间 3D 办公室，每盏灯分别打光，人物会走路，等十分钟就会无聊（打游戏、搭积木、小睡……），还有一只办公室猫；每帧 CPU 用量约两倍，动画更频繁，内存约多 55 MB。"
+              },
+              "labels": {
+                "pixel": {
+                  "en": "Pixel art (low CPU)",
+                  "es": "Pixel art (poca CPU)",
+                  "de": "Pixel-Art (wenig CPU)",
+                  "zh-Hant": "像素風（低 CPU）",
+                  "zh-Hans": "像素风（低 CPU）"
+                },
+                "hd": {
+                  "en": "High definition (more CPU)",
+                  "es": "Alta definición (más CPU)",
+                  "de": "High Definition (mehr CPU)",
+                  "zh-Hant": "高畫質（較多 CPU）",
+                  "zh-Hans": "高清（较多 CPU）"
+                }
+              }
+            },
+            "type": "string",
+            "enum": [
+              "pixel",
+              "hd"
+            ]
+          },
           "office": {
             "title": "Office",
             "description": "Seven offices with the same layout, one for each day of the week, or always the same one.",
@@ -1699,11 +1742,11 @@
     "memoryMb": 30,
     "cpu": "medium",
     "note": {
-      "en": "Today’s office and the people in it, decoded (about 10 MB); the visit paints 6 frames a second while it plays.",
-      "es": "La oficina de hoy y las personas que hay en ella, decodificadas (unos 10 MB); la visita pinta 6 fotogramas por segundo mientras dura.",
-      "de": "Das heutige Büro und die Personen darin, dekodiert (etwa 10 MB); der Besuch malt 6 Bilder pro Sekunde, solange er läuft.",
-      "zh-Hant": "今天的辦公室和裡面的人物圖片（約 10 MB）；插播播放時每秒繪製 6 格。",
-      "zh-Hans": "今天的办公室和里面的人物图片（约 10 MB）；插播播放时每秒绘制 6 帧。"
+      "en": "Today’s office and the people in it, decoded (about 10 MB; some 55 MB more in high definition); the visit paints 6 frames a second while it plays.",
+      "es": "La oficina de hoy y las personas que hay en ella, decodificadas (unos 10 MB; unos 55 MB más en alta definición); la visita pinta 6 fotogramas por segundo mientras dura.",
+      "de": "Das heutige Büro und die Personen darin, dekodiert (etwa 10 MB; in High Definition rund 55 MB mehr); der Besuch malt 6 Bilder pro Sekunde, solange er läuft.",
+      "zh-Hant": "今天的辦公室和裡面的人物圖片（約 10 MB；高畫質約再多 55 MB）；插播播放時每秒繪製 6 格。",
+      "zh-Hans": "今天的办公室和里面的人物图片（约 10 MB；高清约再多 55 MB）；插播播放时每秒绘制 6 帧。"
     }
   }
 }

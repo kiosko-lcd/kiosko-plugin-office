@@ -12,6 +12,7 @@
  * readings of the calls, Home Assistant, GitLab, usage and agents plugins.
  *
  *   node --conditions=source scripts/screenshots.ts
+ *   node --conditions=source scripts/screenshots.ts hd    (only the high definition ones)
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
@@ -22,10 +23,14 @@ import { registerPanelFonts } from '@kiosko/sdk/testing';
 import plugin, { office } from '../src/index.ts';
 import { preloadArt, preloadDeco, STYLES } from '../src/art.ts';
 import { DEMO_BRANCHES, demoExtras, demoSessions } from '../src/demo.ts';
+import { paintedWhole } from '../src/scene.ts';
 import { skyOfCode } from '../src/weather.ts';
 
-await preloadArt({ loadImage }, [...STYLES]);
-await preloadDeco({ loadImage });
+const onlyHd = process.argv[2] === 'hd';
+if (!onlyHd) {
+  await preloadArt({ loadImage }, [...STYLES]);
+  await preloadDeco({ loadImage });
+}
 registerPanelFonts();
 const registry = new Registry();
 registry.add(plugin);
@@ -67,9 +72,37 @@ function shot(file: string, now: number, width: number, height: number, o: { cod
     g.drawImage(canvas, 0, 0, c.width, c.height);
     canvas = c;
   }
-  writeFileSync(new URL(file, out), canvas.toBuffer('image/png'));
+  writeFileSync(new URL(file, out), file.endsWith('.webp') ? canvas.toBuffer('image/webp', 90) : canvas.toBuffer('image/png'));
   console.log(`docs/${file}`);
 }
+
+/** The same in high definition: painted again until its pictures are decoded. */
+async function shotHd(file: string, now: number, o: Parameters<typeof shot>[4] = {}): Promise<void> {
+  const all = { ...o, options: { graphics: 'hd', ...o.options } };
+  const log = console.log;
+  console.log = () => {};
+  shot(file, now, 1920, 462, all);
+  for (let i = 0; i < 300 && !paintedWhole(); i++) {
+    await new Promise((r) => setTimeout(r, 20));
+    shot(file, now, 1920, 462, all);
+  }
+  console.log = log;
+  if (!paintedWhole()) throw new Error(`docs/${file}: a picture is missing`);
+  console.log(`docs/${file}`);
+}
+
+// High definition: a morning, a night, bored after a while, and the week.
+await shotHd('hd-office.webp', WEDNESDAY);
+await shotHd('hd-night.webp', Date.parse('2026-12-07T21:40:00'), { code: 0 });
+{
+  const waiting = demoSessions(WEDNESDAY, 'en').map((s, i) => ({ ...s, ...(i % 4 === 3 ? {} : { state: (['permission', 'waiting', 'ready'] as const)[i % 3]! }), since: WEDNESDAY - (14 + i * 9) * 60_000 }));
+  await shotHd('hd-bored.webp', WEDNESDAY, { sources: { 'agents/sessions': { sessions: waiting, zombieMs: 15 * 60_000 } } });
+}
+await shotHd('hd-christmas.webp', Date.parse('2026-12-24T19:30:00'), { code: 73, options: { decorations: 'christmas', office: 'cabin' }, scale: 2 / 3 });
+await shotHd('hd-rain.webp', Date.parse('2026-12-07T10:30:00'), { code: 63, scale: 2 / 3 });
+for (const [i, style] of STYLES.entries()) await shotHd(`days/hd-${i + 1}-${style}.webp`, Date.parse('2026-12-07T11:40:00') + i * DAY, { scale: 2 / 3 });
+for (const [i, style] of STYLES.entries()) await shotHd(`days/hd-${i + 1}-${style}-night.webp`, Date.parse('2026-12-07T21:40:00') + i * DAY, { scale: 2 / 3 });
+if (onlyHd) process.exit(0);
 
 // The store's picture of the widget, and the small screens.
 shot('office.png', WEDNESDAY, 1920, 462);

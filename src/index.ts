@@ -12,8 +12,9 @@ import { definePlugin, defineInterlude, defineSource, defineWidget, t, type Anim
 import * as kit from '@loksly/lcd-canvas-kit';
 import type { Weather } from '@loksly/weather-astro';
 import { KNOWN_AGENTS, typeOf, type AgentSetting } from './agents.ts';
-import { artReady, decoReady, preloadArt, preloadDeco, STYLES, styleOfDay, useArtCanvas, type Needs, type Style } from './art.ts';
-import { decorationsFor, picturesOf } from './deco.ts';
+import { artHeld, artReady, decoReady, preloadArt, preloadDeco, STYLES, styleOfDay, useArtCanvas, type Needs, type Style } from './art.ts';
+import type { Box as Tile } from './building.ts';
+import { decorationsFor } from './deco.ts';
 import { DEFAULT_JUNIOR, DEFAULT_SENIOR, patternsOf } from './rank.ts';
 import { readBranches } from './branch.ts';
 import { useCanvas } from './canvas.ts';
@@ -21,8 +22,9 @@ import { DEMO_BRANCHES, demoSessions, demoSky } from './demo.ts';
 import { POSE, doorQueue, layoutOffice, shownSessions, type Layout, type Place, type Pose } from './layout.ts';
 import { clockElevation, nightOf, sunElevation, warmthOf } from './light.ts';
 import { PEOPLE, PERSON_LABELS, type Staff } from './people.ts';
-import { extraPictures, hitRects, isWide, needsOf, paintedWhole, paintScene, type LabelMode, type Leaver, type Light, type Motion, type SceneInput } from './scene.ts';
-import { keptOf, loadStaff, saveStaff } from './store.ts';
+import { extraPictures, floorsFor, hitRects, mergeNeeds, needsOf, paintedWhole, paintScene, smallView, type From, type LabelMode, type Leaver, type Light, type Motion, type SceneInput } from './scene.ts';
+import { buildOf } from './hd.ts';
+import { builtOf, keptOf, loadBuilds, loadStaff, saveBuilds, saveStaff } from './store.ts';
 import { filterProjects, sessionsOf, zombieMsOf, type SessionView } from './types.ts';
 import { VERSION } from './version.ts';
 import { visitMotion, visitPlan, VISIT_FPS } from './visit.ts';
@@ -141,6 +143,20 @@ const agentItem = t.object({
 });
 
 const officeOptions = t.object({
+  graphics: t.enum(['pixel', 'hd'] as const, {
+    label: { en: 'Graphics', es: 'Gráficos', de: 'Grafik', 'zh-Hant': '畫面風格', 'zh-Hans': '画面风格' },
+    help: {
+      en: 'Pixel art costs the least to paint. High definition: seven offices in 3D, lit lamp by lamp, with people who walk, get bored after ten minutes (a game, bricks, a nap…) and an office cat; it takes about twice the CPU per frame, more little animations and some 55 MB more memory.',
+      es: 'El pixel art es lo que menos cuesta pintar. Alta definición: siete oficinas en 3D, iluminadas lámpara a lámpara, con gente que camina, se aburre a los diez minutos (consola, bloques, una siesta…) y un gato de oficina; gasta el doble de CPU por fotograma, se anima más a menudo y ocupa unos 55 MB más de memoria.',
+      de: 'Pixel-Art kostet beim Malen am wenigsten. High Definition: sieben Büros in 3D, Lampe für Lampe beleuchtet, mit Leuten, die gehen, sich nach zehn Minuten langweilen (Spielkonsole, Bausteine, ein Nickerchen…), und einer Bürokatze; braucht etwa doppelt so viel CPU pro Bild, bewegt sich öfter und belegt rund 55 MB mehr Speicher.',
+      'zh-Hant': '像素風繪製成本最低。高畫質：七間 3D 辦公室，每盞燈分別打光，人物會走路，等十分鐘就會無聊（打電動、堆積木、小睡……），還有一隻辦公室貓；每格 CPU 用量約兩倍，動畫較頻繁，記憶體約多 55 MB。',
+      'zh-Hans': '像素风绘制成本最低。高清：七间 3D 办公室，每盏灯分别打光，人物会走路，等十分钟就会无聊（打游戏、搭积木、小睡……），还有一只办公室猫；每帧 CPU 用量约两倍，动画更频繁，内存约多 55 MB。',
+    },
+    labels: {
+      pixel: { en: 'Pixel art (low CPU)', es: 'Pixel art (poca CPU)', de: 'Pixel-Art (wenig CPU)', 'zh-Hant': '像素風（低 CPU）', 'zh-Hans': '像素风（低 CPU）' },
+      hd: { en: 'High definition (more CPU)', es: 'Alta definición (más CPU)', de: 'High Definition (mehr CPU)', 'zh-Hant': '高畫質（較多 CPU）', 'zh-Hans': '高清（较多 CPU）' },
+    },
+  }),
   office: t.enum(['weekday', ...STYLES] as const, {
     label: { en: 'Office', es: 'Oficina', de: 'Büro', 'zh-Hant': '辦公室', 'zh-Hans': '办公室' },
     help: { en: 'Seven offices with the same layout, one for each day of the week, or always the same one.', es: 'Siete oficinas con la misma distribución, una por día de la semana, o siempre la misma.', de: 'Sieben Büros mit derselben Aufteilung, eines pro Wochentag, oder immer dasselbe.', 'zh-Hant': '七間格局相同的辦公室，一週每天一間，或固定同一間。', 'zh-Hans': '七间格局相同的办公室，一周每天一间，或固定同一间。' },
@@ -433,6 +449,8 @@ export interface OfficeData {
   staff: Staff;
   /** Branch by repository, when the labels show branches. */
   branches: Record<string, string>;
+  /** The set of bricks each session finished while it waited, for its desk (high definition). */
+  builds?: Record<string, string>;
 }
 
 const SKY = 'office/sky';
@@ -485,18 +503,18 @@ function officeSessions(sources: Record<string, unknown>, o: OfficeOptions): Ses
   return filterProjects(sessionsOf(sources), o.projects);
 }
 
-function layoutFor(sources: Record<string, unknown>, o: OfficeOptions, now: number, staff: Staff | undefined): Layout {
+function layoutFor(sources: Record<string, unknown>, o: OfficeOptions, now: number, staff: Staff | undefined, box?: Tile): Layout {
   const x = extrasOf(o, sources, now);
-  return layoutOffice(officeSessions(sources, o), { now, zombieMs: zombieMsOf(sources), agents: agentsOf(o), groupBy: o.groupBy, byProject: o.personByProject, staff: staff ?? {}, interns: o.showInterns, ranks: ranksOf(o), you: x.you?.state ?? null, reserved: x.you ? x.you.person : null, cheer: x.cheer });
+  return layoutOffice(officeSessions(sources, o), { now, zombieMs: zombieMsOf(sources), agents: agentsOf(o), groupBy: o.groupBy, byProject: o.personByProject, staff: staff ?? {}, interns: o.showInterns, ranks: ranksOf(o), you: x.you?.state ?? null, reserved: x.you ? x.you.person : null, cheer: x.cheer, hd: o.graphics === 'hd', floors: box ? floorsFor(box, o.graphics) : undefined });
 }
 
 /** The animation being painted, as the scene takes it. */
 export function motionOf(a: AnimationFrame | undefined): Motion | undefined {
   if (!a) return undefined;
-  const p = (a.plan.params ?? {}) as { kind?: string; seed?: number; from?: Record<string, { x: number; pose: Pose; place: Place }>; gone?: Leaver[] };
+  const p = (a.plan.params ?? {}) as { kind?: string; seed?: number; from?: Record<string, From>; gone?: Leaver[] };
   if (p.kind === 'walk') return { kind: 'walk', t: a.t, from: p.from ?? {}, gone: p.gone ?? [] };
   if (p.kind === 'storm') return { kind: 'storm', t: a.t, i: a.i, seed: p.seed ?? 1 };
-  if (p.kind === 'work') return { kind: 'work', t: a.t, i: a.i };
+  if (p.kind === 'work') return { kind: 'work', t: a.t, i: Math.round((a.i * 3 * WORK_FPS) / Math.max(1, a.plan.frames - 1)), ...(p.seed !== undefined ? { seed: p.seed } : {}) };
   if (p.kind === 'party') return { kind: 'party', t: a.t, i: a.i };
   return undefined;
 }
@@ -517,6 +535,8 @@ interface FrameContext {
   fmt: Formatters;
   motion?: Motion | undefined;
   view?: { id: string } | undefined;
+  /** Where it is painted: its shape says how many floors there are. */
+  box?: Tile | undefined;
 }
 
 /** The light and the weather a frame is painted with (also what pictures it needs). */
@@ -529,13 +549,15 @@ export function frameInput(c: FrameContext): SceneInput {
   const o = c.options;
   const sessions = officeSessions(c.sources, o);
   const zombieMs = zombieMsOf(c.sources);
-  const layout = layoutFor(c.sources, o, c.now, c.data?.staff);
+  const layout = layoutFor(c.sources, o, c.now, c.data?.staff, c.box);
   const x = extrasOf(o, c.sources, c.now);
   const queue = doorQueue(sessions, { now: c.now, zombieMs, agents: agentsOf(o) });
   const look = lookOfFrame(o, c.sources, c.now, c.location);
   return {
     layout,
     queue,
+    graphics: o.graphics,
+    mixed: o.office === 'weekday',
     style: look.style,
     light: look.light,
     sky: look.sky,
@@ -549,6 +571,7 @@ export function frameInput(c: FrameContext): SceneInput {
     pizza: x.pizza,
     agents: agentsOf(o),
     branches: c.data?.branches ?? {},
+    builds: c.data?.builds ?? {},
     now: c.now,
     theme: c.theme,
     kit: c.kit,
@@ -576,14 +599,25 @@ function sceneInput(ctx: RenderLike): SceneInput {
     plural: ctx.plural,
     fmt: ctx.fmt,
     motion: motionOf(ctx.anim),
+    box: ctx.box,
     view: isView(ctx.view) ? ctx.view : undefined,
   });
 }
 
-/** The pictures the office needs for a frame with these options, sources and data, at any size (the decorations' are apart). */
+/** The shapes the widget was painted at lately: what each needs is kept decoded for all. */
+const shapes = new Map<string, { box: Tile; at: number }>();
+const SHAPE_IDLE_MS = 5 * MIN;
+
+function noteShape(box: Tile): void {
+  shapes.set(`${Math.round(box.w)}x${Math.round(box.h)}`, { box: { x: 0, y: 0, w: box.w, h: box.h }, at: Date.now() });
+  for (const [k, v] of shapes) if (Date.now() - v.at > SHAPE_IDLE_MS) shapes.delete(k);
+}
+
+/** The pictures the office needs for a frame with these options, sources and data, at the sizes it is seen (the decorations' are apart). */
 function needsFor(o: OfficeOptions, sources: Record<string, unknown>, data: OfficeData | undefined, now: number, location: Location | undefined): Needs {
-  const look = lookOfFrame(o, sources, now, location);
-  return needsOf({ ...look, layout: layoutFor(sources, o, now, data?.staff), you: extrasOf(o, sources, now).you });
+  const look = lookOfFrame(o, sources, now, location), you = extrasOf(o, sources, now).you;
+  const boxes: (Tile | undefined)[] = shapes.size ? [...shapes.values()].map((x) => x.box) : [undefined];
+  return mergeNeeds(boxes.map((box) => needsOf({ ...look, graphics: o.graphics, mixed: o.office === 'weekday', now, layout: layoutFor(sources, o, now, data?.staff, box), you }, box)), o.graphics === 'hd');
 }
 
 const isView = (v: unknown): v is { id: string } => !!v && typeof (v as { id?: unknown }).id === 'string';
@@ -591,6 +625,8 @@ const isView = (v: unknown): v is { id: string } => !!v && typeof (v as { id?: u
 /** Frames per second of a walk and of the lightning; the little work loop goes slower. */
 const WALK_FPS = 12;
 const WORK_FPS = 8;
+/** From this many pixels (between 1440p and 4K), high definition moves at half the pace: a frame takes longer to paint. */
+const HUGE = 5e6;
 
 /**
  * A walk when people changed places: from where each was (`prev`) to where
@@ -600,13 +636,14 @@ const WORK_FPS = 8;
 export function walkPlan(before: Layout, after: Layout): AnimationPlan | null {
   const was = new Map(before.actors.map((a) => [a.id, a]));
   const now = new Set(after.actors.map((a) => a.id));
-  const from: Record<string, { x: number; pose: Pose; place: Place }> = {};
+  const from: Record<string, From> = {};
   let far = 0;
   let moved = false;
   for (const a of after.actors) {
     const b = was.get(a.id);
     if (b) {
-      from[a.id] = { x: b.x, pose: b.pose, place: b.place };
+      from[a.id] = { x: b.x, pose: b.pose, place: b.place, floor: b.floor };
+      if (b.floor !== a.floor) (moved = true), (far = Math.max(far, Math.abs(b.x - 330), Math.abs(a.x - 330)));
       if (Math.abs(b.x - a.x) > 1) moved = true;
       far = Math.max(far, Math.abs(b.x - a.x));
     } else {
@@ -614,7 +651,7 @@ export function walkPlan(before: Layout, after: Layout): AnimationPlan | null {
       far = Math.max(far, Math.abs(a.x - 330));
     }
   }
-  const gone: Leaver[] = before.actors.filter((b) => !now.has(b.id)).map((b) => ({ id: b.id, x: b.x, pose: b.pose, person: b.person }));
+  const gone: Leaver[] = before.actors.filter((b) => !now.has(b.id)).map((b) => ({ id: b.id, x: b.x, pose: b.pose, person: b.person, floor: b.floor }));
   for (const g of gone) far = Math.max(far, Math.abs(g.x - 330));
   // Interns: new ones out of their desk, those whose subagent finished back to it.
   const wasIntern = new Map(before.interns.map((i) => [i.id, i]));
@@ -622,7 +659,8 @@ export function walkPlan(before: Layout, after: Layout): AnimationPlan | null {
   for (const i of after.interns) {
     const b = wasIntern.get(i.id);
     if (b) {
-      from[i.id] = { x: b.x, pose: POSE.paper, place: 'desk' };
+      from[i.id] = { x: b.x, pose: POSE.paper, place: 'desk', floor: b.floor };
+      if (b.floor !== i.floor) moved = true;
       if (Math.abs(b.x - i.x) > 1) moved = true;
       far = Math.max(far, Math.abs(b.x - i.x));
     } else {
@@ -634,7 +672,7 @@ export function walkPlan(before: Layout, after: Layout): AnimationPlan | null {
     if (isIntern.has(b.id)) continue;
     // Back to its desk where the desk still is; else where it was.
     const desk = after.actors.find((a) => a.id === b.owner && a.place === 'desk');
-    gone.push({ id: b.id, x: b.x, pose: POSE.paper, person: b.person, intern: true, to: desk ? desk.x : b.home });
+    gone.push({ id: b.id, x: b.x, pose: POSE.paper, person: b.person, floor: b.floor, intern: true, to: desk ? desk.x : b.home });
   }
   if (!moved && !gone.length) return null;
   const seconds = Math.max(1.2, Math.min(3.2, far / 520));
@@ -661,10 +699,10 @@ export const office = defineWidget({
   options: officeOptions,
   sources: [...SOURCES, 'office/types'],
   // Light changes slowly, waits are counted in minutes; while its pictures are being decoded, again soon.
-  redraw: ({ options, now }: { options: unknown; now: number }) => {
+  redraw: ({ options, sources, data, now, location }: { options: unknown; sources: Record<string, unknown>; data?: unknown; now: number; location?: Location }) => {
     const o = options as OfficeOptions;
-    // Not before a frame lacked something (render starts decoding what it lacks).
-    const ready = paintedWhole() && decoReady(picturesOf(decorationsFor(o.decorations, now)));
+    // Kiosko asks before it paints: on the first frame nothing was lacking yet, so what it is about to need is looked at too.
+    const ready = paintedWhole() && artHeld(needsFor(o, sources, data as OfficeData | undefined, now, location)) && decoReady(extraPictures({ seasons: decorationsFor(o.decorations, now), graphics: o.graphics }));
     // Nothing else here: the confetti and the rack's lights move only in animations (none when isolated), never by redrawing.
     return ready ? 'minute' : { everyMs: 500 };
   },
@@ -674,30 +712,40 @@ export const office = defineWidget({
     const sessions = shownSessions(officeSessions(sources, o), agentsOf(o));
     const file = join(dataDir, 'staff.json');
     const stored = loadStaff(file);
-    const staff = layoutFor(sources, o, now, keptOf(stored)).staff;
+    const layout = layoutFor(sources, o, now, keptOf(stored)), staff = layout.staff;
     // The editor's previews paint on this thread: the pictures they need ready for them (only those).
     await preloadArt(canvas, needsFor(o, sources, { staff, branches: {} }, now, location));
-    await preloadDeco(canvas, extraPictures({ seasons: decorationsFor(o.decorations, now), pizza: extrasOf(o, sources, now).pizza }));
+    await preloadDeco(canvas, extraPictures({ seasons: decorationsFor(o.decorations, now), pizza: extrasOf(o, sources, now).pizza, graphics: o.graphics }));
     try {
       saveStaff(file, stored, staff, now);
     } catch {
       /* a read-only data folder: the choices hold while Kiosko runs */
     }
+    const built = join(dataDir, 'builds.json');
+    let builds = loadBuilds(built);
+    if (o.graphics === 'hd') {
+      const done = Object.fromEntries(layout.actors.flatMap((a) => { const b = buildOf(a, now); return b?.step === 7 ? [[a.id, b.set]] : []; }));
+      try {
+        builds = saveBuilds(built, builds, done, sessions.map((s) => s.session_id), now);
+      } catch {
+        /* the same */
+      }
+    }
     const branches = o.labels === 'branch' ? await readBranches(sessions.map((s) => s.repo ?? s.cwd ?? ''), now, signal) : {};
-    return { staff, branches };
+    return { staff, branches, builds: builtOf(builds) };
   },
   urgent: ({ sources, options }) => shownSessions(officeSessions(sources, options as OfficeOptions), agentsOf(options as OfficeOptions)).some((s) => s.state === 'permission'),
   idle: ({ sources, options }) => shownSessions(officeSessions(sources, options as OfficeOptions), agentsOf(options as OfficeOptions)).length === 0,
   animationGap: { minMs: 12_000, maxMs: 32_000 },
   animationCooldownMs: 4_000,
   animationSync: true,
-  animation({ trigger, options, sources, data, now, prev, rnd }) {
+  animation({ trigger, options, sources, data, now, prev, rnd, box }) {
     const o = options as OfficeOptions;
-    const after = layoutFor(sources, o, now, (data as OfficeData | undefined)?.staff);
+    const after = layoutFor(sources, o, now, (data as OfficeData | undefined)?.staff, box);
     const x = extrasOf(o, sources, now);
     if (trigger === 'data') {
       if (!prev) return null;
-      const before = layoutFor(prev.sources, o, now, (prev.data as OfficeData | undefined)?.staff ?? (data as OfficeData | undefined)?.staff);
+      const before = layoutFor(prev.sources, o, now, (prev.data as OfficeData | undefined)?.staff ?? (data as OfficeData | undefined)?.staff, box);
       const walk = walkPlan(before, after);
       // Someone new cheering: the confetti falls (along with the walk to the coffee corner, if there is one).
       const had = new Set(extrasOf(o, prev.sources, now).cheer);
@@ -713,15 +761,20 @@ export const office = defineWidget({
     const typing = after.actors.some((a) => a.pose === POSE.typing);
     const falling = outside && (sky.rain > 0 || sky.snow > 0);
     // The rack blinking for running pipelines, confetti still falling: the same little loop.
+    // In high definition everyone moves a little (and the cat).
+    if (o.graphics === 'hd') {
+      const fps = box && box.w * box.h > HUGE ? WORK_FPS / 2 : WORK_FPS;
+      return { id: 'work', frames: 3 * fps + 1, fps, params: { kind: 'work', seed: Math.floor(rnd() * 2 ** 31) } };
+    }
     if (!typing && !falling && x.rack !== 'running' && !x.cheer.length) return null;
     return { id: 'work', frames: 3 * WORK_FPS + 1, fps: WORK_FPS, params: { kind: 'work' } };
   },
   viewMs: 20_000,
   tap({ event, box, view, options, sources, data, now }) {
     const o = options as OfficeOptions;
-    const layout = layoutFor(sources, o, now, (data as OfficeData | undefined)?.staff);
+    const layout = layoutFor(sources, o, now, (data as OfficeData | undefined)?.staff, box);
     const current = isView(view) ? view.id : null;
-    if (!isWide(box)) {
+    if (smallView(box)) {
       // The small view: each tap shows the next one at your door, then none.
       const queue = doorQueue(officeSessions(sources, o), { now, zombieMs: zombieMsOf(sources), agents: agentsOf(o) }).map((q) => q.session.session_id);
       const ids = queue.length ? queue : layout.actors.map((a) => a.id);
@@ -730,7 +783,7 @@ export const office = defineWidget({
       return next < ids.length ? { view: { id: ids[next]! } } : { view: null };
     }
     const pad = Math.max(4, box.w / 200);
-    const hit = hitRects({ layout }, box as Box)
+    const hit = hitRects({ layout, graphics: o.graphics, now }, box as Box)
       .filter(({ rect: r }) => event.x >= r.x - pad && event.x <= r.x + r.w + pad && event.y >= r.y - pad && event.y <= r.y + r.h + pad)
       .sort((a, b) => Math.abs(a.rect.x + a.rect.w / 2 - event.x) - Math.abs(b.rect.x + b.rect.w / 2 - event.x))[0];
     if (hit) return { view: current === hit.id ? null : { id: hit.id } };
@@ -741,7 +794,9 @@ export const office = defineWidget({
     useArtCanvas(ctx.canvas);
     const input = sceneInput(ctx);
     // Starts decoding what is missing (painted as soon as it is there: see `redraw`), and lets go of what isn't needed.
-    artReady(needsOf(input));
+    noteShape(ctx.box);
+    const all = needsFor(ctx.options as OfficeOptions, ctx.sources, ctx.data as OfficeData | undefined, ctx.now, ctx.location);
+    artReady(mergeNeeds([needsOf(input, ctx.box), all], input.graphics === 'hd'));
     paintScene(g, ctx.box, input);
   },
   demo: ({ now, locale }) => ({
@@ -797,8 +852,8 @@ export const visit = defineInterlude({
     const staff = keptOf(loadStaff(join(ctx.dataDir, 'staff.json')));
     const shown = shownSessions(officeSessions(ctx.sources, o), agentsOf(o));
     const branches = o.labels === 'branch' ? await readBranches(shown.map((s) => s.repo ?? s.cwd ?? ''), ctx.now) : {};
-    const input = frameInput({ options: o, sources: ctx.sources, data: { staff, branches }, now: ctx.now, location: ctx.location, theme: ctx.theme, kit, t: ctx.t, plural: ctx.plural, fmt: ctx.fmt });
-    await preloadArt(ctx.canvas, needsOf(input));
+    const input = frameInput({ options: o, sources: ctx.sources, data: { staff, branches, builds: builtOf(loadBuilds(join(ctx.dataDir, 'builds.json'))) }, now: ctx.now, location: ctx.location, theme: ctx.theme, kit, t: ctx.t, plural: ctx.plural, fmt: ctx.fmt, box: { x: 0, y: 0, w: ctx.width, h: ctx.height } });
+    await preloadArt(ctx.canvas, needsOf(input, { x: 0, y: 0, w: ctx.width, h: ctx.height }));
     await preloadDeco(ctx.canvas, extraPictures(input));
     const outside = input.style !== 'space' && input.paintSky;
     const plan = visitPlan({ storm: outside && o.showLightning && input.sky.storm, seed: ctx.seed });
@@ -846,11 +901,11 @@ export default definePlugin({
     memoryMb: 30,
     cpu: 'medium',
     note: {
-      en: 'Today’s office and the people in it, decoded (about 10 MB); the visit paints 6 frames a second while it plays.',
-      es: 'La oficina de hoy y las personas que hay en ella, decodificadas (unos 10 MB); la visita pinta 6 fotogramas por segundo mientras dura.',
-      de: 'Das heutige Büro und die Personen darin, dekodiert (etwa 10 MB); der Besuch malt 6 Bilder pro Sekunde, solange er läuft.',
-      'zh-Hant': '今天的辦公室和裡面的人物圖片（約 10 MB）；插播播放時每秒繪製 6 格。',
-      'zh-Hans': '今天的办公室和里面的人物图片（约 10 MB）；插播播放时每秒绘制 6 帧。',
+      en: 'Today’s office and the people in it, decoded (about 10 MB; some 80 MB more in high definition); the visit paints 6 frames a second while it plays.',
+      es: 'La oficina de hoy y las personas que hay en ella, decodificadas (unos 10 MB; unos 80 MB más en alta definición); la visita pinta 6 fotogramas por segundo mientras dura.',
+      de: 'Das heutige Büro und die Personen darin, dekodiert (etwa 10 MB; in High Definition rund 80 MB mehr); der Besuch malt 6 Bilder pro Sekunde, solange er läuft.',
+      'zh-Hant': '今天的辦公室和裡面的人物圖片（約 10 MB；高畫質約再多 80 MB）；插播播放時每秒繪製 6 格。',
+      'zh-Hans': '今天的办公室和里面的人物图片（约 10 MB；高清约再多 80 MB）；插播播放时每秒绘制 6 帧。',
     },
   },
   // Its sources read other sources (Kiosko 0.2.24 and later).
